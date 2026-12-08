@@ -181,7 +181,7 @@
 <div class="overlay" id="startScreen">
   <div class="card">
     <h1>HUZ-396 · Nyílt világ</h1>
-    <p class="sub">Szabad autózás egy nagy térképen: két falu szerpentines úttal, autópálya, versenypálya,
+    <p class="sub">Szabad autózás egy kb. 3 km × 3 km-es térképen: két falu szerpentines úttal, hosszú autópálya, részletes versenypálya,
       az éjszakai híd és a hajnali város. Válassz autót, tuningolj a garázsban, és indulj!</p>
     <div class="carGrid" id="startCars"></div>
     <button class="bigBtn" id="btnStart">▶ INDULÁS</button>
@@ -265,15 +265,18 @@ var CARS = {
   peugeot: { id:'peugeot', name:'Peugeot 206', type:'A HŐS AUTÓ', plate:'HUZ-396',
     desc:'Fehér ferdehátú, fekete motorháztetővel és fekete acélfelnikkel. Kiegyensúlyozott, könnyen vezethető — a híd hőse.',
     color:0xf2f2ee, hood:'black', len:3.9, wid:1.72, hgt:0.62, cabinH:0.52,
-    top:37, acc:11.5, brake:17, grip:1.0, stats:{Sebesség:55,Gyorsulás:50,Fék:55,Úttartás:60} },
+    top:38, acc:12.5, brake:18, grip:1.02, mass:980, wheelbase:2.45, steerMax:0.62, latGrip:10.5, rollK:0.55, pitchK:0.5,
+    stats:{Sebesség:55,Gyorsulás:50,Fék:55,Úttartás:60} },
   sport: { id:'sport', name:'Falco GT Sport', type:'SPORTAUTÓ', plate:'RAC-300',
     desc:'Piros, alacsony és harapós. Nagy végsebesség, éles kormány, gyengébb lassú tapadás.',
     color:0xc22418, hood:'body', len:4.2, wid:1.86, hgt:0.5, cabinH:0.4,
-    top:56, acc:17, brake:20, grip:1.12, stats:{Sebesség:92,Gyorsulás:85,Fék:80,Úttartás:78} },
+    top:58, acc:19, brake:22, grip:1.14, mass:1180, wheelbase:2.65, steerMax:0.55, latGrip:12.5, rollK:0.34, pitchK:0.34,
+    stats:{Sebesség:92,Gyorsulás:85,Fék:80,Úttartás:78} },
   limo: { id:'limo', name:'Baron 500 Limuzin', type:'LIMUZIN', plate:'LUX-500',
     desc:'Sötétkék, hosszú és erős. Nehéz, nyugodt, nagy tempónál is stabil, lassabban gyorsul.',
     color:0x1d2f52, hood:'body', len:5.1, wid:1.92, hgt:0.66, cabinH:0.56,
-    top:44, acc:9.5, brake:15.5, grip:0.92, stats:{Sebesség:70,Gyorsulás:42,Fék:48,Úttartás:66} }
+    top:45, acc:9.0, brake:16, grip:0.94, mass:1980, wheelbase:3.1, steerMax:0.46, latGrip:8.2, rollK:0.85, pitchK:0.8,
+    stats:{Sebesség:70,Gyorsulás:42,Fék:48,Úttartás:66} }
 };
 var COLOR_CHOICES = [
   {n:'Fehér',v:0xf2f2ee},{n:'Fekete',v:0x14161a},{n:'Piros',v:0xc22418},{n:'Kék',v:0x1d4f9c},
@@ -336,11 +339,16 @@ function effStats(){
     acc: b.acc * (1 + 0.10*t.motor + 0.13*t.gyorsulas),
     brake: b.brake * (1 + 0.13*t.fek),
     grip: b.grip * (1 + 0.09*t.tapadas),
+    mass: b.mass || 1200,
+    wheelbase: b.wheelbase || 2.6,
+    steerMax: b.steerMax || 0.55,
+    latGrip: (b.latGrip || 10) * (1 + 0.09*t.tapadas),
+    rollK: b.rollK || 0.5, pitchK: b.pitchK || 0.5,
     revTop: 9
   };
 }
 /* ================= SZÍN / VILÁG ================= */
-var WORLD = 1000; // fél-szélesség → kb. 2 km × 2 km ≈ 4 km²
+var WORLD = 1500; // fél-szélesség → kb. 3 km × 3 km-es világ, szellősen beépítve
 var scene, camera, renderer, clock;
 var carGroup=null, carParts={};
 var colliders=[]; // {x,z,r}
@@ -360,6 +368,102 @@ var audioCtx=null, engOsc=null, engGain=null;
 
 function mat(c,r,m){ return new THREE.MeshStandardMaterial({color:c, roughness:(r==null?0.85:r), metalness:(m==null?0:m)}); }
 function box(w,h,d,c,r,m){ var ms=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(c,r,m)); ms.castShadow=true; return ms; }
+
+/* Procedurális textúrák vászonról: világos alap + zaj, így a materials
+   színszorzója adja a végső tónust. Aszfalton kopásnyomok (két sötétebb
+   keréknyom-sáv), repedések és foltok; a földúton kavicsos, barázdás
+   felület; a házfalon vakolat-szemcse; a tetőn cserépsorok. */
+var _texCache = {};
+function _mkTex(key, draw){
+  if(_texCache[key]) return _texCache[key];
+  var cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  draw(cv.getContext('2d'));
+  var t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  _texCache[key] = t; return t;
+}
+function asphaltTexture(){
+  return _mkTex('asphalt', function(c){
+    c.fillStyle = '#c9ccd1'; c.fillRect(0,0,256,256);
+    for(var i=0;i<5200;i++){
+      var g = 150 + Math.floor(Math.random()*105);
+      c.fillStyle = 'rgb('+g+','+g+','+(g+4)+')';
+      c.fillRect(Math.random()*256, Math.random()*256, 1.6, 1.6);
+    }
+    // kopott keréknyom-sávok az úttest két oldalán (u irányban)
+    [52, 178].forEach(function(x){
+      var gr = c.createLinearGradient(x,0,x+52,0);
+      gr.addColorStop(0,'rgba(40,42,46,0)'); gr.addColorStop(0.5,'rgba(40,42,46,0.20)'); gr.addColorStop(1,'rgba(40,42,46,0)');
+      c.fillStyle = gr; c.fillRect(x,0,52,256);
+    });
+    // javítófoltok és repedések
+    for(var j=0;j<7;j++){
+      c.fillStyle = 'rgba(52,54,58,'+(0.05+Math.random()*0.08)+')';
+      c.fillRect(Math.random()*200, Math.random()*200, 26+Math.random()*46, 18+Math.random()*40);
+    }
+    c.strokeStyle = 'rgba(30,30,34,0.35)'; c.lineWidth = 1;
+    for(var k=0;k<6;k++){
+      c.beginPath(); var x0 = Math.random()*256, y0 = Math.random()*256;
+      c.moveTo(x0,y0); c.lineTo(x0+(Math.random()-0.5)*46, y0+(Math.random()-0.5)*46);
+      c.lineTo(x0+(Math.random()-0.5)*70, y0+(Math.random()-0.5)*70); c.stroke();
+    }
+    // olaj- / vízfoltok
+    for(var m2=0;m2<5;m2++){
+      c.fillStyle = 'rgba(20,22,26,'+(0.05+Math.random()*0.07)+')';
+      c.beginPath(); c.ellipse(Math.random()*256, Math.random()*256, 8+Math.random()*20, 5+Math.random()*12, Math.random()*3, 0, 7); c.fill();
+    }
+  });
+}
+function dirtTexture(){
+  return _mkTex('dirt', function(c){
+    c.fillStyle = '#d8c6a4'; c.fillRect(0,0,256,256);
+    for(var i=0;i<4200;i++){
+      var cols = ['#b89a6e','#c9b184','#a5854f','#e2d2ae'];
+      c.fillStyle = cols[i%4];
+      c.fillRect(Math.random()*256, Math.random()*256, 2+Math.random()*3, 2+Math.random()*3);
+    }
+    [58, 172].forEach(function(x){ // keréknyom-barázdák
+      c.fillStyle = 'rgba(90,64,36,0.28)'; c.fillRect(x,0,20,256);
+      c.fillStyle = 'rgba(240,226,196,0.20)'; c.fillRect(x+22,0,5,256);
+    });
+    for(var k=0;k<26;k++){ // kavicsok
+      c.fillStyle = 'rgba(120,105,85,0.8)';
+      c.beginPath(); c.arc(Math.random()*256, Math.random()*256, 1+Math.random()*2.2, 0, 7); c.fill();
+    }
+  });
+}
+function plasterTexture(){
+  return _mkTex('plaster', function(c){
+    c.fillStyle = '#e8e6e1'; c.fillRect(0,0,256,256);
+    for(var i=0;i<3000;i++){
+      var g = 205 + Math.floor(Math.random()*45);
+      c.fillStyle = 'rgb('+g+','+g+','+(g-4)+')';
+      c.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+    }
+    for(var j=0;j<4;j++){ // enyhe foltosodás az alján
+      c.fillStyle = 'rgba(120,110,90,0.10)';
+      c.fillRect(Math.random()*200, 200+Math.random()*40, 40+Math.random()*60, 20);
+    }
+  });
+}
+function roofTexture(){
+  return _mkTex('roof', function(c){
+    c.fillStyle = '#d9d4cc'; c.fillRect(0,0,256,256);
+    for(var y=0; y<256; y+=21){ // cserépsorok
+      c.fillStyle = 'rgba(60,50,45,0.35)'; c.fillRect(0,y,256,3);
+      for(var x=((y/21)%2)*16; x<256; x+=32){
+        c.fillStyle = 'rgba(60,50,45,0.22)'; c.fillRect(x,y,2,21);
+      }
+      var gr = c.createLinearGradient(0,y,0,y+21);
+      gr.addColorStop(0,'rgba(255,255,255,0.10)'); gr.addColorStop(1,'rgba(0,0,0,0.10)');
+      c.fillStyle = gr; c.fillRect(0,y,256,21);
+    }
+  });
+}
+function roadMaterial(color){
+  if(color === 0x8a6b45) return new THREE.MeshStandardMaterial({map:dirtTexture(), roughness:1});
+  return new THREE.MeshStandardMaterial({map:asphaltTexture(), color:color, roughness:0.94});
+}
 
 function initThree(){
   scene = new THREE.Scene();
@@ -403,7 +507,10 @@ function initThree(){
 
 /* Út szalag építése pontsorozatból */
 function roadMesh(pts, w, color, closed){
-  var n = pts.length, verts=[], idx=[], hw=w/2;
+  var n = pts.length, verts=[], uvs=[], idx=[], hw=w/2;
+  var cum=[0];
+  for(var ci=1; ci<n; ci++) cum.push(cum[ci-1] + Math.hypot(pts[ci].x-pts[ci-1].x, pts[ci].z-pts[ci-1].z));
+  if(closed) cum.push(cum[n-1] + Math.hypot(pts[0].x-pts[n-1].x, pts[0].z-pts[n-1].z));
   for(var i=0;i<n;i++){
     var p = pts[i];
     var pPrev = pts[Math.max(0,i-1)], pNext = pts[Math.min(n-1,i+1)];
@@ -411,6 +518,7 @@ function roadMesh(pts, w, color, closed){
     var dx = pNext.x-pPrev.x, dz = pNext.z-pPrev.z, L = Math.hypot(dx,dz)||1;
     var nx = -dz/L, nz = dx/L;
     verts.push(p.x+nx*hw, 0.06, p.z+nz*hw, p.x-nx*hw, 0.06, p.z-nz*hw);
+    uvs.push(0, cum[i]/11, 1, cum[i]/11);
   }
   var segs = closed? n : n-1;
   for(var s=0;s<segs;s++){
@@ -419,8 +527,9 @@ function roadMesh(pts, w, color, closed){
   }
   var g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
   g.setIndex(idx); g.computeVertexNormals();
-  var m = new THREE.Mesh(g, mat(color,0.95,0));
+  var m = new THREE.Mesh(g, roadMaterial(color));
   m.receiveShadow = true;
   scene.add(m);
   roadNets.push({pts:pts, w:w, color:color});
@@ -602,7 +711,7 @@ function gableRoof(w, d, h, color){
   shape.moveTo(-w/2, 0); shape.lineTo(w/2, 0); shape.lineTo(0, h); shape.closePath();
   var geo = new THREE.ExtrudeGeometry(shape, {depth:d, bevelEnabled:false});
   geo.translate(0, 0, -d/2);
-  var m = new THREE.Mesh(geo, mat(color, 0.9));
+  var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({map:roofTexture(), color:color, roughness:0.9}));
   m.castShadow = true;
   return m;
 }
@@ -611,7 +720,9 @@ function makeHouse(x,z,rotY,wallC,roofC,tall){
   var h = tall? (6+Math.random()*6) : 2.7;
   var w = tall? 7.5+Math.random()*3 : 4.6+Math.random()*1.2;
   var d = tall? 8 : 3.9+Math.random()*1.1;
-  var body = box(w,h,d,wallC,0.9); body.position.y=h/2; body.receiveShadow=true; grp.add(body);
+  var body = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({map:plasterTexture(), color:wallC, roughness:0.92}));
+  body.position.y=h/2; body.castShadow=true; body.receiveShadow=true; grp.add(body);
   if(!tall){
     var roof = gableRoof(w+0.7, d+0.6, 1.55, roofC);
     roof.position.y = h; grp.add(roof);
@@ -700,12 +811,12 @@ function buildWorld(){
   var gcv = document.createElement('canvas'); gcv.width = gcv.height = 256;
   var gc = gcv.getContext('2d');
   gc.fillStyle = '#33512e'; gc.fillRect(0,0,256,256);
-  for(var gp=0; gp<2600; gp++){
+  for(var gp=0; gp<5200; gp++){
     gc.fillStyle = ['#2a4527','#3d5c34','#2f4d2b','#46663a'][gp%4];
     gc.fillRect(Math.random()*256, Math.random()*256, 2+Math.random()*3, 2+Math.random()*3);
   }
   var gtex = new THREE.CanvasTexture(gcv);
-  gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping; gtex.repeat.set(90,90);
+  gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping; gtex.repeat.set(170,170);
   gtex.colorSpace = THREE.SRGBColorSpace;
   var ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD*2+300, WORLD*2+300),
     new THREE.MeshStandardMaterial({map:gtex, roughness:1}));
@@ -845,19 +956,19 @@ function buildWorld(){
   }
 
   // AUTÓPÁLYA (észak, fent végigfut, egyenes, széles, 2x2 sáv)
-  var hw = [new THREE.Vector3(-980,0,-392), new THREE.Vector3(980,0,-392)];
+  var hw = [new THREE.Vector3(-1460,0,-392), new THREE.Vector3(1460,0,-392)];
   roadMesh(hw, 20, 0x2c2f34);
   [-5,5].forEach(function(off){
-    var lane=[]; for(var hx=-960;hx<=960;hx+=40) lane.push(new THREE.Vector3(hx,0,-392+off));
+    var lane=[]; for(var hx=-1440;hx<=1440;hx+=40) lane.push(new THREE.Vector3(hx,0,-392+off));
     centerLine(lane,false,0xd8d8d8);
   });
-  var hwEdge = new THREE.Mesh(new THREE.BoxGeometry(1960,0.05,0.5), mat(0xf0f0f0,0.7));
+  var hwEdge = new THREE.Mesh(new THREE.BoxGeometry(2920,0.05,0.5), mat(0xf0f0f0,0.7));
   hwEdge.position.set(0,0.09,-392-10); scene.add(hwEdge);
   var hwEdge2 = hwEdge.clone(); hwEdge2.position.z=-392+10; scene.add(hwEdge2);
   zones.push({x:0,z:-392,r:70,name:'Autópálya',sub:'2×2 sáv · felhajtók mindkét falu felől'});
   makeSign(-120, -374, 0, 'AUTÓPÁLYA', '#14532d');
   makeSign(240, -374, 0, 'AUTÓPÁLYA', '#14532d');
-  for(var hl=-880; hl<=880; hl+=220) makeLamp(hl, -374);
+  for(var hl=-1380; hl<=1380; hl+=230) makeLamp(hl, -374);
 
   // VERSENYPÁLYA (kelet, zárt kör — NEM ovális: hajtűk, S-kanyarok, sikán)
   var trackCtrl = [
@@ -919,8 +1030,8 @@ function buildWorld(){
   makeSign(-214, 311, Math.PI/2, 'HAJNALI VÁROS', '#6b3410');
 
   // szétszórt fák a mezőkön — jóval több, mint korábban
-  for(var rt=0; rt<110; rt++){
-    var rx=(Math.random()-0.5)*1900, rz=(Math.random()-0.5)*1900;
+  for(var rt=0; rt<170; rt++){
+    var rx=(Math.random()-0.5)*2850, rz=(Math.random()-0.5)*2850;
     if(Math.abs(rz+392)<26 || Math.abs(rx+300)<24 || Math.hypot(rx-TRACK_CENTER.x,rz-TRACK_CENTER.z)<175) continue;
     makeTree(rx, rz, 0.8+Math.random()*0.9);
   }
@@ -1000,6 +1111,147 @@ function buildExtraNetwork(){
   });
 }
 
+
+/* ============ BŐVÍTÉS: 3×3 km-es világ, kilátó-szerpentin, déli körút,
+   tópart, Fenyves, és a versenypálya részletei (kerékvetők, rajtrács,
+   lelátó, depó) ============ */
+function buildExpansion(){
+  var ASPH = 0x3a3f45;
+  /* --- KILÁTÓ-SZERPENTIN: Hajnalfalutól keletre, hosszú kanyargós út
+     bukkanókkal (az út menti dombok adják a szintérzetet) egy kilátóhoz --- */
+  var kil = curvePts([[548,44],[640,10],[725,80],[790,175],[875,150],[955,235],[1035,325],[1115,415]], 190);
+  roadMesh(kil, 8, ASPH); centerLine(kil,false);
+  makeSign(560, 62, 1.2, 'KILÁTÓ', '#14532d');
+  makeSign(800, 205, -0.5, 'SZERPENTIN', '#7a4a12');
+  zones.push({x:1115,z:415,r:70,name:'Kilátó',sub:'A szerpentin teteje · kilátás az egész térképre'});
+  junctionDisc(1115, 418, 15, ASPH);
+  makeLamp(1102, 402); makeLamp(1128, 402); makeLamp(1115, 436);
+  // szalagkorlát csak a kanyarodó szakaszokon, mint a régi szerpentinen
+  [1,-1].forEach(function(side){
+    var o = offsetPolyline(kil, 4.9, side, 1);
+    var base = o.base;
+    guardrailSegments(o.line, function(i){
+      var p0 = base[Math.max(0,i-1)], p1 = base[i], p2 = base[Math.min(base.length-1,i+2)];
+      var a1 = Math.atan2(p1.x-p0.x, p1.z-p0.z), a2 = Math.atan2(p2.x-p1.x, p2.z-p1.z);
+      var d = Math.abs(a2-a1); if(d > Math.PI) d = Math.PI*2-d;
+      return d > 0.05;
+    });
+  });
+  // bukkanók: szelíd dombok közvetlenül az út mellett
+  var moundGeo = new THREE.SphereGeometry(1, 20, 10);
+  [[770,30,58,8,0x2e4d30],[1085,255,55,7,0x2c4a2e],[905,320,64,9,0x294628]].forEach(function(md){
+    var m = new THREE.Mesh(moundGeo, mat(md[4],1));
+    m.scale.set(md[2], md[3], md[2]*0.85); m.position.set(md[0], -md[3]*0.3, md[1]); scene.add(m);
+  });
+
+  /* --- DÉLI KÖRÚT: hosszú, szellős ív a déli úttól a kilátóig --- */
+  var south = curvePts([[60,962],[300,1035],[580,985],[830,860],[990,640],[1080,500],[1112,428]], 180);
+  roadMesh(south, 7.5, ASPH); centerLine(south,false);
+  makeSign(316, 1012, 0.3, 'DÉLI KÖRÚT', '#14532d');
+  zones.push({x:580,z:985,r:100,name:'Déli körút',sub:'Hosszú ívű mellékút a térkép déli részén'});
+  junctionDisc(60, 962, 11, ASPH);
+
+  /* --- TÓPART: út a Hajnali várostól egy tóhoz --- */
+  var lakeRoad = curvePts([[-208,300],[-420,420],[-650,540],[-830,640],[-905,690]], 110);
+  roadMesh(lakeRoad, 7, ASPH); centerLine(lakeRoad,false);
+  junctionDisc(-208, 300, 9.5, ASPH);
+  var lakeBank = new THREE.Mesh(new THREE.CircleGeometry(104, 36), mat(0x24382a, 1));
+  lakeBank.rotation.x = -Math.PI/2; lakeBank.position.set(-1010, 0.012, 745); scene.add(lakeBank);
+  var lake = new THREE.Mesh(new THREE.CircleGeometry(95, 36),
+    new THREE.MeshStandardMaterial({color:0x144a73, roughness:0.85, emissive:0x0a2c4a, emissiveIntensity:0.35}));
+  lake.rotation.x = -Math.PI/2; lake.position.set(-1010, 0.03, 745); scene.add(lake);
+  zones.push({x:-950,z:705,r:85,name:'Tópart',sub:'Mellékút vége a tónál · csendes part'});
+  makeSign(-880, 668, 1.0, 'TÓPART', '#1e3a5f');
+  makeHouse(-905, 640, 0.6, 0xd8cfc0, 0x7a3324, false);
+  makeHouse(-870, 730, -0.4, 0xb7c4ce, 0x37474f, false);
+  makeLamp(-912, 678); makeLamp(-940, 706);
+
+  /* --- FENYVES: kis telep a keleti felhajtótól keletre --- */
+  var fen = curvePts([[484,-140],[620,-190],[780,-215],[928,-235]], 90);
+  roadMesh(fen, 7.5, ASPH); centerLine(fen,false);
+  junctionDisc(482, -140, 10, ASPH);
+  zones.push({x:950,z:-235,r:80,name:'Fenyves',sub:'Kis telep a fenyves szélén'});
+  makeSign(916, -218, -1.2, 'FENYVES', '#14532d');
+  [[905,-285],[955,-282],[1000,-262],[928,-190],[985,-195]].forEach(function(hp,i){
+    makeHouse(hp[0], hp[1], Math.random()*3, [0xd8cfc0,0xc9b8a3,0xb7c4ce,0xe3d7bd][i%4], [0x7a3324,0x37474f][i%2], false);
+  });
+  for(var fl=0; fl<4; fl++) makeLamp(905+fl*30, -222);
+
+  /* --- távoli dombok és erdőfoltok az új területeken --- */
+  var hillGeo2 = new THREE.SphereGeometry(1, 22, 12);
+  [[1250,-950,240,30,0x2c4a2e],[-1280,-820,230,27,0x28452c],[-1300,1080,250,29,0x2e4d30],
+   [1320,1180,230,26,0x294628],[60,-1300,280,32,0x2c4a2e],[-420,1330,240,27,0x28452c]
+  ].forEach(function(hd){
+    var h = new THREE.Mesh(hillGeo2, mat(hd[4],1));
+    h.scale.set(hd[2], hd[3], hd[2]*0.82); h.position.set(hd[0], -hd[3]*0.25, hd[1]); scene.add(h);
+  });
+  [[1250,-1080,150,90],[-1350,240,140,100],[330,1300,170,90],[-650,-1280,160,90],[1200,700,130,90]
+  ].forEach(function(fs){
+    for(var fk=0; fk<17; fk++)
+      makeTree(fs[0]+(Math.random()-0.5)*fs[2], fs[1]+(Math.random()-0.5)*fs[3], 0.85+Math.random()*0.9);
+  });
+
+  /* --- VERSENYPÁLYA RÉSZLETEK --- */
+  if(trackPtsGlobal){
+    var tp = trackPtsGlobal;
+    // piros-fehér kerékvetők a pálya mindkét szélén, végig
+    for(var ki=0; ki<tp.length; ki+=3){
+      var kp = tp[ki], ka = tp[(ki-3+tp.length)%tp.length], kb = tp[(ki+3)%tp.length];
+      var kdx = kb.x-ka.x, kdz = kb.z-ka.z, kl = Math.hypot(kdx,kdz)||1;
+      var knx = -kdz/kl, knz = kdx/kl, kang = Math.atan2(kdx,kdz);
+      [-1,1].forEach(function(sd){
+        var kerb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 3.4),
+          mat(((ki/3)%2===0)? 0xc22e2e:0xe9e9e9, 0.85));
+        kerb.position.set(kp.x+knx*sd*6.15, 0.1, kp.z+knz*sd*6.15);
+        kerb.rotation.y = kang; scene.add(kerb);
+      });
+    }
+    // rajtrács: 8 starthely-felfestés a rajtvonal mögött
+    var sp0 = tp[0], sp1 = tp[8];
+    var sdx = sp1.x-sp0.x, sdz = sp1.z-sp0.z, sl = Math.hypot(sdx,sdz)||1;
+    sdx/=sl; sdz/=sl;
+    var snx = -sdz, snz = sdx;
+    for(var gi2=0; gi2<8; gi2++){
+      var row = Math.floor(gi2/2), col = gi2%2;
+      var gx = sp0.x - sdx*(6+row*6) + snx*(col===0? -2.9:2.9);
+      var gz = sp0.z - sdz*(6+row*6) + snz*(col===0? -2.9:2.9);
+      var gang = Math.atan2(sdx, sdz);
+      [[-1.15,0],[1.15,0],[0,-1.7]].forEach(function(off){
+        var strip = new THREE.Mesh(new THREE.BoxGeometry(off[0]===0? 2.3:0.22, 0.03, off[1]===-1.7? 0.22:3.4),
+          mat(0xf2f2f2, 0.7));
+        strip.position.set(gx + snx*off[0] + sdx*off[1], 0.1, gz + snz*off[0] + sdz*off[1]);
+        strip.rotation.y = gang; scene.add(strip);
+      });
+    }
+    // lelátó a pálya nyugati oldalán: lépcsős sorok, színes ülések, tető
+    var stand = new THREE.Group();
+    for(var sr=0; sr<5; sr++){
+      var stepB = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 34), mat(0x8b939c, 0.8));
+      stepB.position.set(-sr*3.0, 0.45+sr*0.9, 0); stepB.castShadow = true; stand.add(stepB);
+      for(var st2=0; st2<14; st2++){
+        if(Math.random()<0.25) continue;
+        var seat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 1.1),
+          mat([0xc22e2e,0x2e6fc2,0xe8b13a,0xd8dde2,0x3f9e57][Math.floor(Math.random()*5)], 0.7));
+        seat.position.set(-sr*3.0, 1.15+sr*0.9, -15+st2*2.2); stand.add(seat);
+      }
+    }
+    [-15,15].forEach(function(pz){
+      var post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 8.6, 0.4), mat(0x59616a, 0.5, 0.6));
+      post.position.set(-13.5, 4.3, pz); stand.add(post);
+    });
+    var sroof = new THREE.Mesh(new THREE.BoxGeometry(17, 0.35, 37), mat(0x37474f, 0.7));
+    sroof.position.set(-7, 8.8, 0); sroof.rotation.z = 0.1; stand.add(sroof);
+    stand.position.set(-112, 0, 430); scene.add(stand);
+    colliders.push({x:-112, z:430, r:19});
+    zones.push({x:-112, z:430, r:44, name:'Versenypálya lelátó', sub:'Lépcsős nézőtér a pálya mellett'});
+    // depóépület a keleti oldalon
+    makeHouse(258, 402, Math.PI/2, 0x9aa4ae, 0x333333, true);
+    makeSign(240, 368, 0.9, 'DEPÓ', '#4a1d6b');
+    // pályavilágítás a sarkokban
+    makeLamp(-92, 356); makeLamp(228, 472); makeLamp(38, 592); makeLamp(196, 302);
+  }
+}
+
 /* ================= AUTÓ ÉPÍTÉS ================= */
 function plateTexture(text){
   var cv=document.createElement('canvas'); cv.width=256; cv.height=56;
@@ -1032,7 +1284,7 @@ function buildCar(){
   if(carGroup){ scene.remove(carGroup); }
   var cfg = CARS[state.carId], t = tune();
   var is206 = state.carId==='peugeot';
-  carGroup = new THREE.Group(); carParts = {wheels:[], frontWheels:[]};
+  carGroup = new THREE.Group(); carGroup.rotation.order = 'YXZ'; carParts = {wheels:[], frontWheels:[]};
   var L=cfg.len, W=cfg.wid, H=cfg.hgt;
   var bodyMat = new THREE.MeshStandardMaterial({color:t.color, roughness:0.24, metalness:0.35});
   carParts.bodyMat = bodyMat;
@@ -1315,7 +1567,9 @@ function nearestRoadPoint(x,z){
 }
 function resetToRoad(){
   var r = nearestRoadPoint(carPos.x, carPos.z);
-  if(r.p){ carPos.set(r.p.x, 0, r.p.z); state.heading = r.heading; state.speed = 0; showMsg('Vissza az útra 🚗'); }
+  if(r.p){ carPos.set(r.p.x, 0, r.p.z); state.heading = r.heading; state.speed = 0;
+    if(typeof carVel!=='undefined'){ carVel.set(0,0,0); phys.yaw = 0; }
+    showMsg('Vissza az útra 🚗'); }
 }
 var lastZone = '';
 function updateZone(){
@@ -1365,72 +1619,129 @@ function updateLaps(){
   document.getElementById('lapInfo').textContent = 'Kör: ' + state.laps + (state.bestLap? ' · Legjobb: ' + fmtTime(state.bestLap):'');
   document.getElementById('lapTime').textContent = state.lapArmed? 'Idő: ' + fmtTime(now-state.lapStart) : 'Állj a rajt/cél vonalra a méréshez';
 }
+/* Valósághűbb arcade-fizika: az autónak sebességvektora van, amit minden
+   képkockában előremenő és oldalirányú összetevőre bontunk. Az oldalirányú
+   sebességet a tapadás „eszi meg" — ha kevés a tapadás (földút, nagy tempó,
+   hirtelen kormány), az autó érezhetően csúszik, de nem pörög ki magától.
+   A gáz és a fék fokozatosan épül fel (nem kapcsolók), a motorerő a
+   végsebesség felé elfogy, a kormány bicikli-modell szerint fordít:
+   lassan éles, tempóban nyugodtabb. A karosszéria dől (súlyátvitel
+   kanyarban) és bólint (gyorsításkor / fékezéskor) — a nehéz limuzin
+   jobban, a sportkocsi alig. */
+var carVel = new THREE.Vector3(0,0,0);
+var phys = {thr:0, brk:0, steer:0, yaw:0, roll:0, pitch:0, prevF:0};
 function stepPhysics(dt){
   var st = effStats();
   var off = distToRoads(carPos.x, carPos.z) > 0.5;
-  var topEff = st.top * (off? 0.45:1);
-  if(input.gas){
-    var a = st.acc * (1 - Math.max(0,state.speed)/ (topEff*1.15));
-    state.speed += Math.max(0.6, a) * dt;
-  } else if(input.brake){
-    if(state.speed > 0.6) state.speed -= st.brake * dt;
-    else state.speed = Math.max(state.speed - 6*dt, -9); // tolatás
-  } else {
-    state.speed -= state.speed * 0.35 * dt; // motorfék
-    if(Math.abs(state.speed)<0.05) state.speed = 0;
-  }
-  // gördülési ellenállás + légellenállás
-  state.speed -= state.speed * (off? 0.55:0.06) * dt;
-  if(state.speed > topEff) state.speed = Math.max(topEff, state.speed - 14*dt);
-  if(state.speed < -9) state.speed = -9;
-  // kormányzás
-  var steerIn = (input.left?1:0) - (input.right?1:0);
-  steerVis += ((steerIn*0.5) - steerVis) * Math.min(1, dt*10);
-  var spd = Math.abs(state.speed);
-  if(spd > 0.15){
-    var turn = steerIn * 1.55 * st.grip * (off? 0.8:1) / (1 + spd*0.055);
-    state.heading += turn * dt * (state.speed<0? -1:1);
-  }
   var fx = Math.sin(state.heading), fz = Math.cos(state.heading);
-  carPos.x += fx * state.speed * dt;
-  carPos.z += fz * state.speed * dt;
-  // világ széle
+  var rx = fz, rz = -fx; // jobbra mutató egységvektor
+  var vF = carVel.x*fx + carVel.z*fz;   // előremenő sebesség
+  var vR = carVel.x*rx + carVel.z*rz;   // oldalirányú (csúszás) sebesség
+  // --- pedálok finom felépülése ---
+  var thrT = input.gas?1:0, brkT = input.brake?1:0;
+  phys.thr += (thrT-phys.thr) * Math.min(1, dt*(thrT>phys.thr? 5.0:9.0));
+  phys.brk += (brkT-phys.brk) * Math.min(1, dt*(brkT>phys.brk? 8.0:11.0));
+  // --- kormány: célérték felé, tempóban lassabban áll be ---
+  var steerT = ((input.left?1:0) - (input.right?1:0)) * st.steerMax;
+  var steerRate = (steerT!==0? 6.0:9.0) / (1 + Math.abs(vF)*0.035);
+  phys.steer += (steerT - phys.steer) * Math.min(1, dt*steerRate);
+  steerVis = phys.steer;
+  // --- fordulási szögsebesség (bicikli-modell), tömeg szerint simítva ---
+  var yawT = 0;
+  if(Math.abs(vF) > 0.15) yawT = (vF / st.wheelbase) * Math.tan(phys.steer);
+  yawT = Math.max(-1.7, Math.min(1.7, yawT)) * (off? 0.85:1);
+  var yawRate = 11 * Math.pow(1000/st.mass, 0.45); // a limuzin lomábban fordul át
+  phys.yaw += (yawT - phys.yaw) * Math.min(1, dt*yawRate);
+  state.heading += phys.yaw * dt;
+  fx = Math.sin(state.heading); fz = Math.cos(state.heading);
+  rx = fz; rz = -fx;
+  // a sebességvektort az új irányhoz képest bontjuk újra
+  vF = carVel.x*fx + carVel.z*fz;
+  vR = carVel.x*rx + carVel.z*rz;
+  // --- hosszirányú erők: motor (fogyó görbe), fék, lég- és gördülési ellenállás ---
+  var topEff = st.top * (off? 0.5:1);
+  var aF = 0;
+  if(phys.thr > 0.02){
+    if(vF < -0.3){ aF += st.brake * 0.85 * phys.thr; } // tolatásból gáz = fékezés
+    else {
+      var ratio = Math.max(0, vF) / Math.max(6, topEff);
+      var curve = Math.pow(Math.max(0, 1-ratio), 0.72); // alul harap, felül elfogy
+      aF += st.acc * (0.30 + 0.70*curve) * phys.thr;
+    }
+  }
+  if(phys.brk > 0.02){
+    if(vF > 0.4) aF -= st.brake * phys.brk;
+    else aF -= 6.5 * phys.brk; // tolatás
+  }
+  aF -= vF * Math.abs(vF) * 0.0016;              // légellenállás
+  aF -= vF * (off? 0.55:0.05);                   // gördülési ellenállás / terep
+  if(!input.gas && !input.brake) aF -= vF * 0.30; // motorfék
+  vF += aF * dt;
+  if(vF > topEff) vF = Math.max(topEff, vF - 16*dt); // puha végsebesség-korlát
+  if(vF < -9) vF = -9;
+  if(!input.gas && !input.brake && Math.abs(vF) < 0.08 && Math.abs(aF) < 0.6) vF = 0;
+  // --- oldalirányú tapadás: exponenciális lecsengés; ha túl nagy a
+  // csúszás szöge, a gumi „elenged" és az autó sodródik egy kicsit ---
+  var latGrip = st.latGrip * (off? 0.42:1);
+  var slip = Math.atan2(Math.abs(vR), Math.abs(vF)+0.001);
+  if(slip > 0.32) latGrip *= 0.55;                       // csúszáshatár fölött
+  if(phys.thr > 0.7 && Math.abs(phys.steer) > st.steerMax*0.8) latGrip *= 0.82; // gázon kigyorsítva enyhe túlkormányzottság
+  vR *= Math.exp(-latGrip * dt);
+  // --- sebességvektor visszaépítése, pozíció ---
+  carVel.set(fx*vF + rx*vR, 0, fz*vF + rz*vR);
+  carPos.x += carVel.x * dt;
+  carPos.z += carVel.z * dt;
   var lim = WORLD-30;
   carPos.x = Math.max(-lim, Math.min(lim, carPos.x));
   carPos.z = Math.max(-lim, Math.min(lim, carPos.z));
-  // ütközés házakkal / fákkal
+  // --- ütközés házakkal / fákkal ---
   for(var i=0;i<colliders.length;i++){
     var c = colliders[i], dx = carPos.x-c.x, dz = carPos.z-c.z;
     var d2 = dx*dx+dz*dz, rr = c.r+1.1;
     if(d2 < rr*rr && d2>0.0001){
       var d = Math.sqrt(d2);
       carPos.x = c.x + dx/d*rr; carPos.z = c.z + dz/d*rr;
-      if(Math.abs(state.speed)>4) showMsg('💥 Ütközés!', 900);
-      state.speed *= 0.35;
+      if(Math.abs(vF)>4) showMsg('💥 Ütközés!', 900);
+      carVel.multiplyScalar(0.3); vF *= 0.3;
     }
   }
+  state.speed = vF;
+  // --- súlyátvitel: dőlés kanyarban, bólintás gyorsításkor / fékezéskor ---
+  var longAcc = dt>0? (vF - phys.prevF)/dt : 0; phys.prevF = vF;
+  var latAcc = phys.yaw * vF; // centripetális gyorsulás a kanyar közepe felé
+  var rollT = Math.max(-0.085, Math.min(0.085, latAcc * 0.0052 * st.rollK));
+  var pitchT = Math.max(-0.055, Math.min(0.055, -longAcc * 0.0032 * st.pitchK));
+  phys.roll += (rollT - phys.roll) * Math.min(1, dt*6);
+  phys.pitch += (pitchT - phys.pitch) * Math.min(1, dt*6);
+  var rumble = (off && Math.abs(vF)>3)? Math.sin(performance.now()*0.045)*0.006 : 0;
   carGroup.position.copy(carPos);
-  carGroup.rotation.y = state.heading;
-  // kerékforgás + első kerekek fordulása
-  var spin = state.speed * dt / 0.34;
+  carGroup.position.y = Math.abs(rumble)*0.6;
+  carGroup.rotation.set(phys.pitch + rumble, state.heading, phys.roll);
+  // --- kerekek: forgás + az első kerekek tényleg elfordulnak ---
+  var spin = vF * dt / 0.34;
   carParts.wheels.forEach(function(w){ w.rotation.x += spin; });
-  carParts.frontWheels.forEach(function(w){ w.rotation.y = steerVis; });
+  carParts.frontWheels.forEach(function(w){ w.rotation.y = phys.steer*0.95; });
   return off;
 }
 
 /* ============ FELHAJTÓK / LEHAJTÓK (aszfalt ívek, portáltáblák, szalagkorlát) ============ */
 function roadMeshY(pts, w, color, y){
-  var n=pts.length, verts=[], idx=[], hw=w/2;
+  var n=pts.length, verts=[], uvs=[], idx=[], hw=w/2;
+  var cum=[0];
+  for(var ci=1; ci<n; ci++) cum.push(cum[ci-1] + Math.hypot(pts[ci].x-pts[ci-1].x, pts[ci].z-pts[ci-1].z));
   for(var i=0;i<n;i++){
     var p=pts[i], pp=pts[Math.max(0,i-1)], pn=pts[Math.min(n-1,i+1)];
     var dx=pn.x-pp.x, dz=pn.z-pp.z, L=Math.hypot(dx,dz)||1, nx=-dz/L, nz=dx/L;
     verts.push(p.x+nx*hw, y, p.z+nz*hw, p.x-nx*hw, y, p.z-nz*hw);
+    uvs.push(0, cum[i]/11, 1, cum[i]/11);
   }
   for(var s=0;s<n-1;s++){ var a=s*2, b=(s+1)*2; idx.push(a,b,a+1, b,b+1,a+1); }
   var g=new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
   g.setIndex(idx); g.computeVertexNormals();
-  var m=new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:color, roughness:0.92, polygonOffset:true, polygonOffsetFactor:-1}));
+  var rmY = roadMaterial(color); rmY.polygonOffset = true; rmY.polygonOffsetFactor = -1;
+  var m=new THREE.Mesh(g, rmY);
   m.receiveShadow=true; scene.add(m);
   roadNets.push({pts:pts, w:w, color:color});
   return m;
@@ -1895,6 +2206,12 @@ function animate(){
         camPos.lerp(new THREE.Vector3(tx, 3.4 + Math.abs(state.speed)*0.012, tz), 1 - Math.pow(0.0001, dt));
         camera.position.copy(camPos);
         camera.lookAt(carPos.x + Math.sin(state.heading)*7, 0.9, carPos.z + Math.cos(state.heading)*7);
+        // sebességérzet: nagy tempónál finoman kitágul a látószög
+        var fovT = 62 + Math.min(11, Math.abs(state.speed)*0.16);
+        if(Math.abs(camera.fov - fovT) > 0.05){
+          camera.fov += (fovT - camera.fov) * Math.min(1, dt*3.2);
+          camera.updateProjectionMatrix();
+        }
       }
       var sun = scene.userData.sun;
       sun.position.set(carPos.x-260, 320, carPos.z-140);
@@ -1919,6 +2236,7 @@ function init(){
   initThree();
   buildWorld();
   buildExtraNetwork();
+  buildExpansion(); // 3×3 km-es bővítés + versenypálya-részletek
   buildProminentRamps();
   buildJunctionRounds(); // minden derékszögű csomópont ívesítése (korong + szegélyív + korlátszár)
   buildSerpentineGuardrails(); // szalagkorlát a szerpentin kanyarjainak külső ívén
