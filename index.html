@@ -344,6 +344,7 @@ var roadNets=[];  // {pts:[Vector3], w}
 var roadSegs=[];  // előre kiszámolt útszakaszok a gyors távolságméréshez
 var zones=[];
 var lamps=[];
+var treeList=[]; // {grp,x,z,col} — az utaktól túl közeli fák utólagos eltávolításához
 var checkpoints=[];
 var trackPtsGlobal=null;
 var TRACK_CENTER = {x:60, z:430};
@@ -356,8 +357,8 @@ function box(w,h,d,c,r,m){ var ms=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m
 
 function initThree(){
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1b2a44);
-  scene.fog = new THREE.Fog(0x27354f, 220, 1500);
+  scene.background = new THREE.Color(0x101d33);
+  scene.fog = new THREE.Fog(0x1c2c47, 240, 1550);
   camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 3200);
   renderer = new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(1);
@@ -369,10 +370,10 @@ function initThree(){
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.28;
   document.getElementById('scene').appendChild(renderer.domElement);
-  var hemi = new THREE.HemisphereLight(0xbdd3ff, 0x2c3a26, 0.95); scene.add(hemi);
-  var sun = new THREE.DirectionalLight(0xffd9a8, 1.5);
+  var hemi = new THREE.HemisphereLight(0xcfe2ff, 0x2c3a26, 1.05); scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffe3b3, 1.65);
   sun.position.set(-260, 320, -140); sun.castShadow = false;
   sun.target = carGroup || new THREE.Object3D();
   scene.add(sun); scene.userData.sun = sun;
@@ -417,6 +418,49 @@ function roadMesh(pts, w, color, closed){
   m.receiveShadow = true;
   scene.add(m);
   roadNets.push({pts:pts, w:w, color:color});
+  // Szegélyvonalak: vékony fehér csík az aszfalt két szélén (földútra nem) —
+  // egy-egy összevont szalaggeometria útonként, olcsó és sokat javít a látványon.
+  if(color !== 0x8a6b45 && w >= 8){
+    [-1,1].forEach(function(side){
+      var ev=[], ei=[], off = side*(hw-0.45);
+      for(var j=0;j<n;j++){
+        var q = pts[j];
+        var qPrev = pts[Math.max(0,j-1)], qNext = pts[Math.min(n-1,j+1)];
+        if(closed){ qPrev = pts[(j-1+n)%n]; qNext = pts[(j+1)%n]; }
+        var ddx = qNext.x-qPrev.x, ddz = qNext.z-qPrev.z, LL = Math.hypot(ddx,ddz)||1;
+        var nnx = -ddz/LL, nnz = ddx/LL;
+        ev.push(q.x+nnx*(off-0.14), 0.09, q.z+nnz*(off-0.14), q.x+nnx*(off+0.14), 0.09, q.z+nnz*(off+0.14));
+      }
+      var es = closed? n : n-1;
+      for(var s2=0;s2<es;s2++){ var a2=s2*2, b2=((s2+1)%n)*2; ei.push(a2,b2,a2+1, b2,b2+1,a2+1); }
+      var eg = new THREE.BufferGeometry();
+      eg.setAttribute('position', new THREE.Float32BufferAttribute(ev,3));
+      eg.setIndex(ei); eg.computeVertexNormals();
+      var em = new THREE.Mesh(eg, new THREE.MeshStandardMaterial({color:0xdfe7ec, roughness:0.7}));
+      scene.add(em);
+    });
+  }
+  return m;
+}
+/* Sugárirányban elhalványuló fényfolt-textúra (lámpák fényköréhez, holdudvarhoz) */
+var _glowTex = null;
+function glowTexture(){
+  if(_glowTex) return _glowTex;
+  var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  var c2 = cv.getContext('2d');
+  var grd = c2.createRadialGradient(64,64,0,64,64,64);
+  grd.addColorStop(0,'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.4,'rgba(255,255,255,0.35)');
+  grd.addColorStop(1,'rgba(255,255,255,0)');
+  c2.fillStyle = grd; c2.fillRect(0,0,128,128);
+  _glowTex = new THREE.CanvasTexture(cv);
+  return _glowTex;
+}
+function glowDisc(radius, color, opacity){
+  var m = new THREE.Mesh(new THREE.CircleGeometry(radius, 20),
+    new THREE.MeshBasicMaterial({map:glowTexture(), color:color, transparent:true, opacity:opacity,
+      depthWrite:false, blending:THREE.AdditiveBlending}));
+  m.rotation.x = -Math.PI/2;
   return m;
 }
 function centerLine(pts, closed, color){
@@ -473,8 +517,13 @@ function makeLamp(x,z){
   var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.11,5.4,8), mat(0x3c4249,0.5,0.6));
   pole.position.y=2.7; grp.add(pole);
   var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22,10,8),
-    new THREE.MeshStandardMaterial({color:0xffd9a0, emissive:0xffb45e, emissiveIntensity:2.4}));
+    new THREE.MeshStandardMaterial({color:0xffd9a0, emissive:0xffb45e, emissiveIntensity:3.2}));
   bulb.position.y=5.45; grp.add(bulb);
+  // fénykör a lámpa alatt a talajon + haló a búra körül (valódi pontfény nélkül, olcsón)
+  var pool = glowDisc(4.6, 0xffa64d, 0.34); pool.position.y = 0.1; grp.add(pool);
+  var halo = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(), color:0xffc98a,
+    transparent:true, opacity:0.5, depthWrite:false, blending:THREE.AdditiveBlending}));
+  halo.scale.set(2.6,2.6,1); halo.position.y = 5.45; grp.add(halo);
   grp.position.set(x,0,z); scene.add(grp); lamps.push(grp);
 }
 function makeTree(x,z,s){
@@ -483,8 +532,30 @@ function makeTree(x,z,s){
   trunk.position.y=0.9*s; grp.add(trunk);
   var crown = new THREE.Mesh(new THREE.ConeGeometry(1.5*s,3.6*s,8), mat(0x2c5d33,0.9));
   crown.position.y=3.4*s; grp.add(crown);
+  var crown2 = new THREE.Mesh(new THREE.ConeGeometry(1.05*s,2.4*s,8), mat(0x3d7a42,0.9));
+  crown2.position.y=5.2*s; grp.add(crown2);
   grp.position.set(x,0,z); grp.rotation.y=Math.random()*3;
-  scene.add(grp); colliders.push({x:x,z:z,r:0.8*s});
+  scene.add(grp);
+  var col = {x:x,z:z,r:0.8*s};
+  colliders.push(col);
+  treeList.push({grp:grp, x:x, z:z, col:col});
+}
+/* Fák eltávolítása minden út közeléből: ha egy fa az úttest szegélyétől
+   4,5 méternél közelebb áll (út, szerpentin, autópálya, felhajtó/lehajtó,
+   versenypálya, falusi utca, földút — mindegyik benne van a roadSegs-ben),
+   a lombja belógna az útra és az autó beleütközhetne, ezért töröljük a
+   jelenetből és az ütközőlistából is. Az erdő az utaktól távol megmarad. */
+function pruneTreesNearRoads(){
+  var SAFE = 4.5;
+  for(var i=treeList.length-1; i>=0; i--){
+    var t = treeList[i];
+    if(distToRoads(t.x, t.z) < SAFE){
+      scene.remove(t.grp);
+      var ci = colliders.indexOf(t.col);
+      if(ci>=0) colliders.splice(ci,1);
+      treeList.splice(i,1);
+    }
+  }
 }
 function makeHouse(x,z,rotY,wallC,roofC,tall){
   var grp = new THREE.Group();
@@ -562,8 +633,31 @@ function buildVillage(cx,cz,name,wallPalette){
   makeSign(cx-58, cz+9, Math.PI/2, name.toUpperCase());
 }
 function buildWorld(){
-  // talaj
-  var ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD*2+300, WORLD*2+300), mat(0x2e4a2a,1));
+  // égbolt: színátmenetes kupola (egy olcsó gömb, shader nélkül, csúcsszínekkel)
+  var skyGeo = new THREE.SphereGeometry(2900, 24, 12);
+  var skyPos = skyGeo.attributes.position, skyCols = [];
+  var cTop = new THREE.Color(0x060d24), cMid = new THREE.Color(0x1b3054), cHor = new THREE.Color(0x51688c);
+  for(var vi=0; vi<skyPos.count; vi++){
+    var vy = skyPos.getY(vi)/2900;
+    var cc = vy > 0.25 ? cMid.clone().lerp(cTop, (vy-0.25)/0.75) : cHor.clone().lerp(cMid, Math.max(0,(vy+0.15)/0.4));
+    skyCols.push(cc.r, cc.g, cc.b);
+  }
+  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyCols,3));
+  var sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.BackSide, fog:false, depthWrite:false}));
+  scene.add(sky); scene.userData.sky = sky;
+  // talaj: fűtextúra (apró foltos zaj egy vászonról, ismételve) a lapos szín helyett
+  var gcv = document.createElement('canvas'); gcv.width = gcv.height = 256;
+  var gc = gcv.getContext('2d');
+  gc.fillStyle = '#33512e'; gc.fillRect(0,0,256,256);
+  for(var gp=0; gp<2600; gp++){
+    gc.fillStyle = ['#2a4527','#3d5c34','#2f4d2b','#46663a'][gp%4];
+    gc.fillRect(Math.random()*256, Math.random()*256, 2+Math.random()*3, 2+Math.random()*3);
+  }
+  var gtex = new THREE.CanvasTexture(gcv);
+  gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping; gtex.repeat.set(90,90);
+  gtex.colorSpace = THREE.SRGBColorSpace;
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD*2+300, WORLD*2+300),
+    new THREE.MeshStandardMaterial({map:gtex, roughness:1}));
   ground.rotation.x = -Math.PI/2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
   // távoli dombok sziluettje
   for(var i=0;i<10;i++){
@@ -573,7 +667,7 @@ function buildWorld(){
   }
   // csillagok + hold (éjszakai hangulat)
   var starGeo = new THREE.BufferGeometry(), sp=[];
-  for(var s2=0;s2<300;s2++){ var th=Math.random()*Math.PI*2, ph=Math.random()*0.9;
+  for(var s2=0;s2<520;s2++){ var th=Math.random()*Math.PI*2, ph=Math.random()*0.9;
     sp.push(Math.cos(th)*Math.cos(ph)*1400, Math.sin(ph)*1400+40, Math.sin(th)*Math.cos(ph)*1400); }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp,3));
   var sc = document.createElement('canvas'); sc.width=sc.height=32;
@@ -586,10 +680,13 @@ function buildWorld(){
   var moon = new THREE.Mesh(new THREE.SphereGeometry(28,16,12),
     new THREE.MeshStandardMaterial({color:0xf4ecd8, emissive:0xd9cf9f, emissiveIntensity:0.9}));
   moon.position.set(-700, 480, -800); scene.add(moon);
+  var moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(), color:0xcfd8b8,
+    transparent:true, opacity:0.55, depthWrite:false, blending:THREE.AdditiveBlending, fog:false}));
+  moonGlow.scale.set(260,260,1); moonGlow.position.copy(moon.position); scene.add(moonGlow);
 
   /* --- FOLYÓ + ÉJSZAKAI HÍD (Hídvégnél, észak-déli folyó) --- */
   var river = new THREE.Mesh(new THREE.PlaneGeometry(36, WORLD*2),
-    new THREE.MeshStandardMaterial({color:0x14486e, roughness:0.25, metalness:0.35}));
+    new THREE.MeshStandardMaterial({color:0x17517c, roughness:0.15, metalness:0.5, emissive:0x0a2c4a, emissiveIntensity:0.5}));
   river.rotation.x=-Math.PI/2; river.position.set(BRIDGE.x,0.02,0); scene.add(river);
   zones.push({x:BRIDGE.x,z:BRIDGE.z,r:46,name:'Éjszakai híd',sub:'Kiindulópont Hídvégnél · a HUZ-396 otthona'});
 
@@ -802,7 +899,7 @@ function buildCar(){
   var cfg = CARS[state.carId], t = tune();
   carGroup = new THREE.Group(); carParts = {wheels:[], frontWheels:[]};
   var L=cfg.len, W=cfg.wid, H=cfg.hgt;
-  var bodyMat = new THREE.MeshStandardMaterial({color:t.color, roughness:0.35, metalness:0.25});
+  var bodyMat = new THREE.MeshStandardMaterial({color:t.color, roughness:0.24, metalness:0.35});
   carParts.bodyMat = bodyMat;
   var body = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), bodyMat);
   body.position.y = 0.32+H/2; body.castShadow=true; carGroup.add(body); carParts.bodyY = body.position.y;
@@ -820,6 +917,19 @@ function buildCar(){
   carParts.hoodMat = hoodMat;
   var hood = new THREE.Mesh(new THREE.BoxGeometry(W*0.9, 0.07, L*0.3), hoodMat);
   hood.position.set(0, 0.32+H+0.02, L*0.3); carGroup.add(hood);
+  // hűtőrács krómcsíkkal, tükrök, kilincsek, kipufogó — apró részletek a fényezéshez
+  var grille = box(W*0.52, 0.16, 0.06, 0x0c0e10, 0.5, 0.4); grille.position.set(0, 0.32+H*0.38, L/2+0.43); carGroup.add(grille);
+  var chrome = box(W*0.52, 0.045, 0.07, 0xd7dde3, 0.2, 0.9); chrome.position.set(0, 0.32+H*0.47, L/2+0.43); carGroup.add(chrome);
+  [-1,1].forEach(function(s){
+    var mir = box(0.1, 0.12, 0.2, 0x14161a, 0.4, 0.3);
+    mir.position.set(s*(W/2+0.09), 0.32+H+cfg.cabinH*0.45, L*0.16); carGroup.add(mir);
+    var handleF = box(0.04, 0.05, 0.3, 0x1b1e22, 0.5, 0.4);
+    handleF.position.set(s*(W/2+0.01), 0.32+H*0.72, L*0.08); carGroup.add(handleF);
+    var handleB = handleF.clone(); handleB.position.z = -L*0.22; carGroup.add(handleB);
+  });
+  var exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,0.22,10),
+    new THREE.MeshStandardMaterial({color:0xb9c0c7, roughness:0.3, metalness:0.9}));
+  exhaust.rotation.x = Math.PI/2; exhaust.position.set(W*0.3, 0.24, -L/2-0.16); carGroup.add(exhaust);
   // lökhárítók + díszléc
   var bumF = box(W*0.98, 0.22, 0.24, 0x1b1e22, 0.6); bumF.position.set(0,0.42,L/2+0.3); carGroup.add(bumF);
   var bumB = box(W*0.98, 0.22, 0.24, 0x1b1e22, 0.6); bumB.position.set(0,0.42,-L/2-0.08); carGroup.add(bumB);
@@ -830,6 +940,9 @@ function buildCar(){
   [-1,1].forEach(function(s){
     var hl = new THREE.Mesh(new THREE.BoxGeometry(0.42,0.17,0.08), lightMat);
     hl.position.set(s*W*0.3, 0.32+H*0.62, L/2+0.42); carGroup.add(hl);
+    var hGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(), color:0xfff2cf,
+      transparent:true, opacity:0.45, depthWrite:false, blending:THREE.AdditiveBlending}));
+    hGlow.scale.set(1.1,1.1,1); hGlow.position.set(s*W*0.3, 0.32+H*0.62, L/2+0.5); carGroup.add(hGlow);
     var tl = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.14,0.06),
       new THREE.MeshStandardMaterial({color:0x7a1410, emissive:0xb02020, emissiveIntensity:1.2}));
     tl.position.set(s*W*0.3, 0.32+H*0.66, -L/2-0.2); carGroup.add(tl);
@@ -1376,6 +1489,7 @@ function animate(){
       var sun = scene.userData.sun;
       sun.position.set(carPos.x-260, 320, carPos.z-140);
       sun.target = carGroup;
+      if(scene.userData.sky) scene.userData.sky.position.set(carPos.x, 0, carPos.z);
     }
     // HUD
     document.getElementById('speedVal').textContent = Math.round(Math.abs(state.speed)*3.6);
@@ -1397,6 +1511,7 @@ function init(){
   buildExtraNetwork();
   buildProminentRamps();
   buildRoadSegs(); // útszakasz-lista előre, hogy vezetés közben ne kelljen számolni
+  pruneTreesNearRoads(); // egyetlen fa se maradjon úton vagy az út szélén
   state.heading = spawn.heading;
   carPos.set(spawn.x, 0, spawn.z);
   camPos.set(spawn.x - 12, 4, spawn.z);
