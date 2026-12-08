@@ -352,6 +352,7 @@ var treeList=[]; // {grp,x,z,col} — az utaktól túl közeli fák utólagos el
 var checkpoints=[];
 var trackPtsGlobal=null;
 var serpPtsGlobal=null;
+var centralMergePtsGlobal=null;
 var TRACK_CENTER = {x:60, z:430};
 var BRIDGE = {x:-300, z:60};
 var spawn = {x:-300, z:60, heading:Math.PI/2}; // a hídon Hídvégnél, kelet felé néz
@@ -760,18 +761,38 @@ function buildWorld(){
   zones.push({x:BRIDGE.x,z:BRIDGE.z,r:46,name:'Éjszakai híd',sub:'Kiindulópont Hídvégnél'});
 
   /* --- UTAK --- */
-  // Híd útja: Hídvégből keletre, át a folyón, a szerpentin kezdetéig
+  // Híd útja: Hídvégből keletre, át a folyón — a szerpentin kezdetéig.
+  // Itt ÉR véget az egyenes híd-út: innen a szerpentin veszi át, amely
+  // egy nagy, folyamatos ívvel indul (nem derékszögben csatlakozik).
   var bridgeRoad = [new THREE.Vector3(-470,0,60), new THREE.Vector3(-380,0,60), new THREE.Vector3(-300,0,60),
-    new THREE.Vector3(-215,0,58), new THREE.Vector3(-166,0,18)];
+    new THREE.Vector3(-215,0,58)];
   roadMesh(bridgeRoad, 8.5, 0x33373d);
   // Felezővonal csak a híd két oldalán, a hídpályán (a folyó fölött,
   // x -324..-276) nem: ott korábban egy keresztbe fordult fehér csík
   // jelent meg az úton. A hídon csak a két szegélyvonal fut végig.
   centerLine([new THREE.Vector3(-470,0,60), new THREE.Vector3(-425,0,60), new THREE.Vector3(-380,0,60), new THREE.Vector3(-340,0,60)], false);
-  centerLine([new THREE.Vector3(-268,0,60), new THREE.Vector3(-242,0,59), new THREE.Vector3(-215,0,58), new THREE.Vector3(-190,0,38), new THREE.Vector3(-166,0,18)], false);
-  // középső észak-déli mellékút: szerpentintől az autópályáig és a versenypályáig
-  var centralNS = [new THREE.Vector3(10,0,10), new THREE.Vector3(4,0,-140), new THREE.Vector3(0,0,-300), new THREE.Vector3(0,0,-388)];
-  roadMesh(centralNS, 7.5, 0x3a3f45); centerLine(centralNS,false);
+  centerLine([new THREE.Vector3(-268,0,60), new THREE.Vector3(-242,0,59), new THREE.Vector3(-215,0,58)], false);
+  // középső észak-déli mellékút: szerpentintől az autópálya felé.
+  // NEM egyenes T-csatlakozás többé: az út északi vége NEM derékszögben
+  // fut bele az autópályába. Az egyenes szakasz csak z=-228-ig tart,
+  // onnan egyetlen nagy, folyamatos CatmullRom-ívvel fokozatosan
+  // kelet felé fordul, és az autópálya keleti (déli) sávjába torkollik
+  // érintőlegesen — az autó egy sima ívben rá tud fordulni, 90 fokos
+  // forduló nélkül. Az aszfalt (roadMesh), a felezővonal (centerLine),
+  // a szegélyvonalak (a roadMesh szélső csíkjai) és a fizika
+  // (roadNets → roadSegs, amit a distToRoads / nearestRoadPoint használ)
+  // mind ugyanazt az íves pontsort követik — nincs külön egyenes
+  // „láthatatlan" út a fizikában.
+  var centralNS = [new THREE.Vector3(10,0,10), new THREE.Vector3(4,0,-140), new THREE.Vector3(1,0,-228)];
+  roadMesh(centralNS, 8, 0x3a3f45); centerLine(centralNS,false);
+  // CatmullRom-ív: az irány fokozatosan fordul északról keletre —
+  // a kontrollpontok lépésenként egyre keletebbre és egyre kevésbé
+  // északabbra kerülnek, így sehol nincs töréspont az ívben.
+  // Végpontja (130,-391) az autópálya keleti sávjában fut, az ív
+  // ott már pontosan kelet felé, az autópályával párhuzamosan halad.
+  var centralMerge = curvePts([[1,-228],[0,-272],[2,-310],[8,-342],[18,-366],[34,-382],[58,-389],[90,-391],[130,-391]], 110);
+  centralMergePtsGlobal = centralMerge;
+  roadMesh(centralMerge, 8, 0x303338); centerLine(centralMerge,false);
   var centralS = [new THREE.Vector3(10,0,14), new THREE.Vector3(24,0,140), new THREE.Vector3(40,0,250), new THREE.Vector3(38,0,294)];
   roadMesh(centralS, 7.5, 0x3a3f45); centerLine(centralS,false);
   // híd korlát: SZALAGKORLÁT, mint a kanyarokban — két vízszintes fém
@@ -805,7 +826,13 @@ function buildWorld(){
   // folyón pont a hídnál: átment a hídon és a híd alatt is. Most a
   // hídon csak a híd saját útja halad át, alatta csak a folyó van,
   // semmilyen más út nem keresztezi és nem fut át rajta/alatta.
-  var serp = curvePts([[-166,18],[-128,62],[-74,84],[-30,44],[10,10],[96,78],[182,6],[266,72],[352,8],[424,58],[480,40]], 170);
+  // A CSATLAKOZÁS ÍVESÍTVE: korábban a híd útja ~90 fokos töréssel,
+  // derékszögben csatlakozott a szerpentinhez (a híd útja délkeletnek
+  // tartott, a szerpentin északkeletnek indult). Most a szerpentin a
+  // híd útja végéből egyetlen nagy, folyamatos ívvel kanyarodik ki:
+  // az első kontrollpontok fokozatosan fordítják az irányt délkeletről
+  // északkeletre, éles töréspont nélkül.
+  var serp = curvePts([[-215,58],[-190,28],[-150,20],[-110,52],[-74,84],[-30,44],[10,10],[96,78],[182,6],[266,72],[352,8],[424,58],[480,40]], 190);
   serpPtsGlobal = serp;
   roadMesh(serp, 8, 0x3a3f45); centerLine(serp,false);
   makeSign(-144, 65, 0.6, 'SZERPENTIN', '#7a4a12');
@@ -856,8 +883,12 @@ function buildWorld(){
     var nx = -tdz/tl, nz = tdx/tl;
     // a pályaközép felőli oldal a belső — a külső oldalra tesszük a gumifalat
     if((gp.x+nx-TRACK_CENTER.x)*(gp.x-TRACK_CENTER.x) + (gp.z+nz-TRACK_CENTER.z)*(gp.z-TRACK_CENTER.z) < 0){ nx=-nx; nz=-nz; }
+    var tireX = gp.x+nx*8.4, tireZ = gp.z+nz*8.4;
+    // a pálya be-/kijáratainál (északon a középső út és az összekötő,
+    // délen a déli út) nem állhat gumifal az út torkolatában
+    if((tireX>26 && tireX<60 && tireZ<300) || (tireX>44 && tireX<76 && tireZ>556)) continue;
     var tire = new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.05,0.8,10), mat(gi%6? 0xb03030:0xe8e8e8,0.9));
-    tire.position.set(gp.x+nx*8.4, 0.4, gp.z+nz*8.4); tire.castShadow=true; scene.add(tire);
+    tire.position.set(tireX, 0.4, tireZ); tire.castShadow=true; scene.add(tire);
     colliders.push({x:tire.position.x, z:tire.position.z, r:1.2});
   }
   // sikán-jelölés: sárga-fekete szegélykövek a pálya egyik szűk kanyarjában
@@ -961,7 +992,7 @@ function buildExtraNetwork(){
   roadMesh(westEdge, 7, ASPH); centerLine(westEdge,false);
   makeSign(-620, 44, 1.4, 'NYUGATI VÖLGY', '#14532d');
   zones.push({x:-810,z:60,r:90,name:'Nyugati völgy',sub:'Mellékút a térkép szélén'});
-  var southRoad = curvePts([[60,586],[40,730],[80,880],[60,960]], 60);
+  var southRoad = curvePts([[58,572],[40,730],[80,880],[60,960]], 60);
   roadMesh(southRoad, 7, ASPH); centerLine(southRoad,false);
   makeSign(74, 700, 0, 'DÉLI ÚT', '#14532d');
   [[-810,100],[-750,30],[60,760]].forEach(function(hp,i){
@@ -1533,6 +1564,25 @@ function buildSerpentineGuardrails(){
     });
   });
 }
+/* Szalagkorlát a középső út autópályára kanyarodó CatmullRom-ívén:
+   ugyanazt az íves pontsort (centralMergePtsGlobal) követi, mint az
+   aszfalt, a felező- és a szegélyvonal — nem az egykori egyenes
+   nyomvonalat. Csak a ténylegesen kanyarodó szakaszon fut (ahol az ív
+   már kelet felé fordul, z < -295), és még az autópálya sávja előtt
+   véget ér (z > -376): ahol az ív már az autópályán halad, ott nem
+   állhat korlát a sávok között. Mindkét oldalon fut, mint a
+   felhajtó rámpákon. */
+function buildCentralMergeGuardrails(){
+  if(!centralMergePtsGlobal) return;
+  [1,-1].forEach(function(side){
+    var o = offsetPolyline(centralMergePtsGlobal, 5.0, side, 1);
+    var base = o.base;
+    guardrailSegments(o.line, function(i){
+      var p = base[i];
+      return p && p.z < -295 && p.z > -376;
+    });
+  });
+}
 function buildTrackGuardrails(){
   if(!trackPtsGlobal) return;
   var outer = [];
@@ -1547,7 +1597,106 @@ function buildTrackGuardrails(){
     outer.push(new THREE.Vector3(gp.x+nx*7.6, 0, gp.z+nz*7.6));
   }
   outer.push(outer[0].clone());
-  guardrailSegments(outer, null);
+  // a szalagkorlát a be-/kijáratoknál megszakad: ahol út csatlakozik a
+  // pályához (északon és délen), ott nem futhat át a korlát az úton
+  guardrailSegments(outer, function(i){
+    var mx = (outer[i].x+outer[i+1].x)/2, mz = (outer[i].z+outer[i+1].z)/2;
+    if(mx>26 && mx<60 && mz<300) return false;
+    if(mx>44 && mx<76 && mz>556) return false;
+    return true;
+  });
+}
+
+/* ================= KERESZTEZŐDÉSEK ÍVESÍTÉSE =================
+   A térkép minden éles, derékszögű útcsatlakozását (T- és
+   keresztcsomópontok, pálya be-/kijáratok, felhajtó-csomópontok,
+   földút-csatlakozások, híd–szerpentin átmenet) egy-egy nagy sugarú
+   aszfaltkorong kerekíti le: az úttest széle a korong ívét követi,
+   így az autó nem derékszögben törik meg a kanyarban, hanem széles,
+   folyamatos ívben tud átgördülni rajta. A korong a fizikába
+   (roadNets → roadSegs) és a térképbe is bekerül, a fehér
+   szegélyvonal az ívet követi, az autópálya-csomópontnál pedig a
+   szalagkorlát is az íven fut végig. */
+function arcPts(cx, cz, R, a0, a1, step){
+  var pts = [], n = Math.max(3, Math.ceil(Math.abs(a1-a0)/(step||0.12)));
+  for(var i=0;i<=n;i++){
+    var a = a0 + (a1-a0)*i/n;
+    pts.push(new THREE.Vector3(cx+Math.cos(a)*R, 0, cz+Math.sin(a)*R));
+  }
+  return pts;
+}
+/* vékony fehér szegélycsík egy körív mentén (az útszéli vonal íve) */
+function arcLine(cx, cz, R, a0, a1){
+  var pts = arcPts(cx, cz, R, a0, a1, 0.05);
+  var verts = [], idx = [], w = 0.28;
+  for(var j=0;j<pts.length;j++){
+    var p = pts[j], pp = pts[Math.max(0,j-1)], pn = pts[Math.min(pts.length-1,j+1)];
+    var dx = pn.x-pp.x, dz = pn.z-pp.z, L = Math.hypot(dx,dz)||1, nx = -dz/L, nz = dx/L;
+    verts.push(p.x+nx*w/2, 0.09, p.z+nz*w/2, p.x-nx*w/2, 0.09, p.z-nz*w/2);
+  }
+  for(var s=0;s<pts.length-1;s++){ var a2=s*2, b2=(s+1)*2; idx.push(a2,b2,a2+1, b2,b2+1,a2+1); }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:0xdfe7ec, roughness:0.7,
+    polygonOffset:true, polygonOffsetFactor:-2}));
+  scene.add(m);
+}
+/* Egy csomópont lekerekítése. opts.hv / opts.hh: a függőleges és a
+   vízszintes út félszélessége — ha meg van adva, a megadott negyedekben
+   (opts.quads, alapból mind a négy) a szegélyvonal ívben követi a
+   korongot, opts.guardrail esetén a szalagkorlát is. Az ív végpontjai
+   pontosan ott vannak, ahol a korong metszi a két út szegélyvonalát,
+   így az egyenes vonalak érintőlegesen futnak át az ívre. */
+function junctionDisc(cx, cz, R, color, opts){
+  opts = opts || {};
+  var disc = new THREE.Mesh(new THREE.CircleGeometry(R, 44),
+    new THREE.MeshStandardMaterial({color:color, roughness:0.95,
+      polygonOffset:true, polygonOffsetFactor:-1}));
+  disc.rotation.x = -Math.PI/2; disc.position.set(cx, 0.065, cz);
+  disc.receiveShadow = true; scene.add(disc);
+  // fizika + térkép: a korongot két széles, egymást keresztező útsáv fedi le
+  roadNets.push({pts:[new THREE.Vector3(cx-R,0,cz), new THREE.Vector3(cx+R,0,cz)], w:R*2, color:color});
+  roadNets.push({pts:[new THREE.Vector3(cx,0,cz-R), new THREE.Vector3(cx,0,cz+R)], w:R*2, color:color});
+  if(opts.hv){
+    var quads = opts.quads || [[1,1],[1,-1],[-1,1],[-1,-1]];
+    quads.forEach(function(q){
+      // ívvégpontok: ahol az adott sugarú kör metszi a két út szegélyét
+      function ends(Rr, hv, hh){
+        var aA = Math.atan2(q[1]*Math.sqrt(Math.max(1, Rr*Rr-hv*hv)), q[0]*hv);
+        var aB = Math.atan2(q[1]*hh, q[0]*Math.sqrt(Math.max(1, Rr*Rr-hh*hh)));
+        return [aA, aB];
+      }
+      var Re = R-0.45, eE = ends(Re, Math.max(0.6, opts.hv-0.45), Math.max(0.6, opts.hh-0.45));
+      arcLine(cx, cz, Re, eE[0], eE[1]);
+      if(opts.guardrail){
+        var Rg = R+0.9, eG = ends(Rg, opts.hv, opts.hh);
+        guardrailSegments(arcPts(cx, cz, Rg, eG[0], eG[1], 0.12), null);
+      }
+    });
+  }
+}
+function buildJunctionRounds(){
+  var A = 0x3a3f45;
+  // falusi és városi keresztcsomópontok — mind a négy sarok ívesítve
+  junctionDisc(-420, 60, 11, A, {hv:3.5, hh:3.5});   // Hídvég kereszt
+  junctionDisc(480, 40, 11, A, {hv:3.5, hh:3.5});    // Hajnalfalu kereszt
+  junctionDisc(-150, 300, 11, A, {hv:3.5, hh:3.5});  // Hajnali város kereszt
+  // MEGJEGYZÉS: a középső észak-déli út × autópálya csomópontnak
+  // SZÁNDÉKOSAN nincs itt korongja. Azt a csatlakozást nem korong
+  // kerekíti le, hanem maga az út nyomvonala íves: a középső út
+  // CatmullRom-ívvel kanyarodik rá az autópályára (lásd centralMerge
+  // a buildWorld-ben), így ott nincs derékszögű sarok, amit
+  // lekerekíteni kellene — az autó az ívet követi végig.
+  junctionDisc(10, 12, 13, A);          // szerpentin × középső utak kereszteződése
+  junctionDisc(96, 80, 11, A);          // szerpentin × versenypálya-összekötő
+  junctionDisc(41, 295, 12, 0x404347);  // versenypálya északi bejárata
+  junctionDisc(59, 576, 11, 0x404347);  // versenypálya déli kijárata → déli út
+  junctionDisc(-420, 112, 10, A);       // földút indulása Hídvégnél
+  junctionDisc(-152, 294, 10, A);       // földút érkezése a Hajnali városnál
+  junctionDisc(-215, 58, 9.5, A);       // híd útja → szerpentin íves átmenet
+  junctionDisc(-418, -284, 12, 0x2c2f34); // nyugati felhajtó-csomópont
+  junctionDisc(479, -284, 12, 0x2c2f34);  // keleti felhajtó-csomópont
 }
 
 /* ================= HANG ================= */
@@ -1771,7 +1920,9 @@ function init(){
   buildWorld();
   buildExtraNetwork();
   buildProminentRamps();
+  buildJunctionRounds(); // minden derékszögű csomópont ívesítése (korong + szegélyív + korlátszár)
   buildSerpentineGuardrails(); // szalagkorlát a szerpentin kanyarjainak külső ívén
+  buildCentralMergeGuardrails(); // szalagkorlát a középső út autópályára kanyarodó ívén
   buildTrackGuardrails(); // szalagkorlát a versenypálya külső ívén
   buildRoadSegs(); // útszakasz-lista előre, hogy vezetés közben ne kelljen számolni
   pruneTreesNearRoads(); // egyetlen fa se maradjon úton vagy az út szélén
