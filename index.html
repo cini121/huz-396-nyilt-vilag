@@ -45,6 +45,17 @@
   #speedVal{font-size:38px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
   #speedUnit{font-size:12px;color:var(--dim);letter-spacing:.15em;}
   #gearRow{font-size:12px;color:var(--accent);font-weight:700;margin-top:2px;letter-spacing:.08em;}
+  #gearLine{display:flex;align-items:center;gap:8px;margin-top:5px;}
+  #gearNum{font-size:21px;font-weight:800;color:var(--accent);min-width:20px;text-align:center;}
+  #rpmWrap{flex:1;height:7px;background:rgba(255,255,255,.13);border-radius:4px;overflow:hidden;}
+  #rpmBar{height:100%;width:20%;background:var(--accent2);border-radius:4px;}
+  #fuelRow{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:12px;color:var(--dim);}
+  #fuelBarWrap{flex:1;height:7px;background:rgba(255,255,255,.13);border-radius:4px;overflow:hidden;}
+  #fuelBar{height:100%;width:100%;background:var(--ok);border-radius:4px;}
+  #fuelPct{font-variant-numeric:tabular-nums;min-width:34px;text-align:right;font-weight:700;}
+  .pedal.small{width:62px;font-size:12px;line-height:1.25;}
+  #lvlArrowWrap{margin-top:3px;font-size:13px;color:var(--accent);font-weight:700;}
+  #lvlArrow{display:inline-block;font-size:17px;transition:transform .12s linear;}
   /* touch controls */
   #touch{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;
     padding:0 12px calc(10px + var(--bottom-pad));pointer-events:none;}
@@ -149,8 +160,9 @@
     #minimapWrap{display:none;}
     #speedo{top:60px;padding:4px 12px 6px;min-width:96px;}
     #speedVal{font-size:30px;}
-    .tbtn{width:68px;height:68px;}
-    .pedal{width:76px;height:88px;}
+    .tbtn{width:62px;height:62px;}
+    .pedal{width:68px;height:84px;}
+    .pedal.small{width:50px;height:84px;font-size:11px;}
     #locBox{min-width:0;max-width:46vw;}
     #locName{font-size:15px;}
     #msg{top:158px;font-size:15px;padding:8px 14px;}
@@ -167,7 +179,7 @@
   <div id="topbar">
     <div id="locBox"><div id="locName">Éjszakai híd</div><div id="locSub">Kiindulópont Hídvégnél</div></div>
     <div id="lapBox"><div class="big" id="lapInfo">Kör: 0</div><div class="small" id="lapTime">Idő: 0:00.0</div></div>
-    <div id="lvlBox"><div class="big" id="lvlInfo">3. szint · Kapu 1/3</div><div class="small" id="lvlNext">Következő: Szerpentin kapu</div><button class="hbtn" id="btnQuitLevel">✕ Kilépés a szintből</button></div>
+    <div id="lvlBox"><div class="big" id="lvlInfo">3. szint · Kapu 1/3</div><div class="small" id="lvlNext">Következő: Szerpentin kapu</div><div id="lvlArrowWrap"><span id="lvlArrow">➤</span> <span id="lvlDist"></span></div><button class="hbtn" id="btnQuitLevel">✕ Kilépés a szintből</button></div>
     <div id="topBtns">
       <button class="hbtn" id="btnMap">🗺 Térkép</button>
       <button class="hbtn" id="btnGarage">🔧 Garázs</button>
@@ -176,13 +188,14 @@
   </div>
   <div id="msg"></div>
   <div id="minimapWrap"><canvas id="minimap" width="400" height="400"></canvas><div class="tag">TÉRKÉP</div></div>
-  <div id="speedo"><div id="speedVal">0</div><div id="speedUnit">KM/H</div><div id="gearRow">PEUGEOT 206</div></div>
+  <div id="speedo"><div id="speedVal">0</div><div id="speedUnit">KM/H</div><div id="gearLine"><span id="gearNum">1</span><div id="rpmWrap"><div id="rpmBar"></div></div></div><div id="fuelRow"><span>⛽</span><div id="fuelBarWrap"><div id="fuelBar"></div></div><span id="fuelPct">100%</span></div><div id="gearRow">PEUGEOT 206</div></div>
   <div id="touch">
     <div class="cluster">
       <button class="tbtn" id="btnLeft" aria-label="Balra">◀</button>
       <button class="tbtn" id="btnRight" aria-label="Jobbra">▶</button>
     </div>
     <div class="cluster">
+      <button class="tbtn pedal small" id="btnHand">KÉZI FÉK</button>
       <button class="tbtn pedal" id="btnBrake">FÉK</button>
       <button class="tbtn pedal" id="btnGas">GÁZ</button>
     </div>
@@ -194,13 +207,13 @@
   <div class="card">
     <h1>HUZ-396 · Nyílt világ</h1>
     <p class="sub">Szabad autózás egy kb. 3 km × 3 km-es térképen: két falu szerpentines úttal, hosszú autópálya, részletes versenypálya,
-      az éjszakai híd és a hajnali város. Válassz autót, tuningolj a garázsban, és indulj!</p>
+      az éjszakai híd és a hajnali város. Az autópályán forgalom van, az üzemanyag fogy — a benzinkutaknál tudsz tankolni. Válassz autót, tuningolj a garázsban, és indulj!</p>
     <div class="carGrid" id="startCars"></div>
     <h2>Szintek</h2>
     <div id="levelList"></div>
     <button class="bigBtn" id="btnStart">▶ INDULÁS — SZABAD AUTÓZÁS</button>
     <div class="keys">
-      <span><b>W</b> gáz</span><span><b>S</b> fék / tolat</span><span><b>A</b> <b>D</b> kormány</span>
+      <span><b>W</b> gáz</span><span><b>S</b> fék / tolat</span><span><b>A</b> <b>D</b> kormány</span><span><b>Space</b> kézifék</span>
       <span><b>G</b> garázs</span><span><b>M</b> térkép</span><span><b>R</b> vissza az útra</span>
       <span>Mobilon: kormány bal oldalt, gáz / fék jobb oldalt.</span>
     </div>
@@ -330,13 +343,14 @@ var state = {
   carId:'peugeot', playing:false, garageOpen:false, mapOpen:false,
   tunes:{ peugeot:defaultTune('peugeot'), sport:defaultTune('sport'), limo:defaultTune('limo') },
   speed:0, heading:0, laps:0, lapStart:0, bestLap:0, cpIndex:0, lapArmed:false,
-  level:0, gateIdx:0, levelsDone:{}, doneOpen:false
+  level:0, gateIdx:0, levelsDone:{}, doneOpen:false,
+  fuel:100, fuelWarned:false
 };
 function tune(){ return state.tunes[state.carId]; }
 /* ================= MENTÉS (localStorage) ================= */
 var SAVE_KEY = 'huz396-nyilt-vilag-save-v1';
 function saveGame(){
-  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({carId:state.carId, tunes:state.tunes, levelsDone:state.levelsDone})); }catch(e){}
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({carId:state.carId, tunes:state.tunes, levelsDone:state.levelsDone, fuel:Math.round(state.fuel), bestLap:state.bestLap})); }catch(e){}
 }
 function loadGame(){
   try{
@@ -358,6 +372,8 @@ function loadGame(){
       state.tunes[id]=t;
     });
     if(d.levelsDone && typeof d.levelsDone==='object' && d.levelsDone[3]) state.levelsDone = {3:true};
+    if(typeof d.fuel==='number') state.fuel = Math.max(0, Math.min(100, d.fuel));
+    if(typeof d.bestLap==='number' && d.bestLap>0) state.bestLap = d.bestLap;
   }catch(e){}
 }
 function hpOf(carId){
@@ -1646,6 +1662,7 @@ function buildGasStation(cx, cz, name){
   makeLamp(cx-21, cz-13); makeLamp(cx+21, cz+13); makeLamp(cx+21, cz-13); makeLamp(cx-21, cz+13);
   zones.push({x:cx, z:cz, r:42, name:name, sub:'Benzinkút · shop, ártábla, be- és kijárat'});
 }
+var GAS_STATIONS = [{x:700,z:-332},{x:398,z:128}]; // a két kút helye — tankoláshoz és a fizikához
 function buildGasStations(){
   buildGasStation(700, -332, 'Autópálya benzinkút');
   var conn1 = [new THREE.Vector3(700,0,-392), new THREE.Vector3(700,0,-332)];
@@ -2016,6 +2033,7 @@ function buildCar(){
   var lightMat = new THREE.MeshStandardMaterial({color:0xfff6d8, emissive:0xffedb8, emissiveIntensity:2.2});
   carParts.lightMat = lightMat;
   var tailMat = new THREE.MeshStandardMaterial({color:0x8a1010, emissive:0xb01414, emissiveIntensity:0.9});
+  carParts.tailMat = tailMat; // a fizika fékezéskor felkapcsolja a féklámpát
   if(is206){
     var gr = bx(0.78, 0.15, 0.05, blackGloss, 0, P.grilleY, P.grilleZ);
     bx(0.82, 0.04, 0.055, chromeMat, 0, P.grilleY+0.095, P.grilleZ).castShadow=false;
@@ -2221,7 +2239,7 @@ function applyLook(){
 }
 
 /* ================= IRÁNYÍTÁS ================= */
-var input = {gas:false, brake:false, left:false, right:false};
+var input = {gas:false, brake:false, left:false, right:false, handbrake:false};
 var keysDown = {};
 addEventListener('keydown', function(e){
   keysDown[e.code]=true;
@@ -2237,8 +2255,9 @@ function syncKeys(){
   input.brake = !!keysDown['KeyS']||!!keysDown['ArrowDown']||touchState.brake;
   input.left = !!keysDown['KeyA']||!!keysDown['ArrowLeft']||touchState.left;
   input.right = !!keysDown['KeyD']||!!keysDown['ArrowRight']||touchState.right;
+  input.handbrake = !!keysDown['Space']||touchState.hand;
 }
-var touchState = {gas:false, brake:false, left:false, right:false};
+var touchState = {gas:false, brake:false, left:false, right:false, hand:false};
 function bindTouch(id, prop){
   var el = document.getElementById(id);
   function on(e){ e.preventDefault(); touchState[prop]=true; el.classList.add('on'); syncKeys(); startAudio(); }
@@ -2251,6 +2270,7 @@ function bindTouch(id, prop){
 }
 bindTouch('btnGas','gas'); bindTouch('btnBrake','brake');
 bindTouch('btnLeft','left'); bindTouch('btnRight','right');
+bindTouch('btnHand','hand');
 
 /* ================= FIZIKA / JÁTÉKMENET ================= */
 var carPos = new THREE.Vector3(spawn.x, 0, spawn.z);
@@ -2313,7 +2333,9 @@ function resetToRoad(){
   var r = nearestRoadPoint(carPos.x, carPos.z);
   if(r.p){ carPos.set(r.p.x, 0, r.p.z); carY = surfaceYAt(r.p.x, r.p.z, 0); state.heading = r.heading; state.speed = 0;
     if(typeof carVel!=='undefined'){ carVel.set(0,0,0); phys.yaw = 0; }
-    showMsg('Vissza az útra 🚗'); }
+    if(state.fuel < 20){ state.fuel = 20; state.fuelWarned = false; saveGame();
+      showMsg('🛟 Segélyüzemanyag: 20% — irány a legközelebbi benzinkút!', 3200); }
+    else showMsg('Vissza az útra 🚗'); }
 }
 var lastZone = '';
 function updateZone(){
@@ -2373,17 +2395,28 @@ function updateLaps(){
    kanyarban) és bólint (gyorsításkor / fékezéskor) — a nehéz limuzin
    jobban, a sportkocsi alig. */
 var carVel = new THREE.Vector3(0,0,0);
-var phys = {thr:0, brk:0, steer:0, yaw:0, roll:0, pitch:0, prevF:0};
+var phys = {thr:0, brk:0, steer:0, yaw:0, roll:0, pitch:0, prevF:0, inWater:false, wasWater:false, fuelMsgT:0};
 function stepPhysics(dt){
   var st = effStats();
   var roadDist = distToRoads(carPos.x, carPos.z);
   var off = roadDist > 0.5;
+  // víz: a folyón és a tavon csak hídon / úton lehet átkelni — máshol a
+  // víz erősen lelassítja az autót, mint a valódi játékokban (korábban
+  // a folyón bárhol át lehetett hajtani, mintha ott sem lenne)
+  var inWater = false;
+  if(roadDist > 0.5){
+    if(Math.abs(carPos.x - BRIDGE.x) < 20) inWater = true;
+    else if(Math.hypot(carPos.x+1010, carPos.z-745) < 92) inWater = true;
+  }
+  phys.inWater = inWater;
+  if(inWater && !phys.wasWater) showMsg('🌊 Vízbe hajtottál! Átkelni csak hídon tudsz.', 2400);
+  phys.wasWater = inWater;
   var fx = Math.sin(state.heading), fz = Math.cos(state.heading);
   var rx = fz, rz = -fx; // jobbra mutató egységvektor
   var vF = carVel.x*fx + carVel.z*fz;   // előremenő sebesség
   var vR = carVel.x*rx + carVel.z*rz;   // oldalirányú (csúszás) sebesség
-  // --- pedálok finom felépülése ---
-  var thrT = input.gas?1:0, brkT = input.brake?1:0;
+  // --- pedálok finom felépülése (üres tankkal a gáz nem hajt) ---
+  var thrT = (input.gas && state.fuel>0)?1:0, brkT = input.brake?1:0;
   phys.thr += (thrT-phys.thr) * Math.min(1, dt*(thrT>phys.thr? 5.0:9.0));
   phys.brk += (brkT-phys.brk) * Math.min(1, dt*(brkT>phys.brk? 8.0:11.0));
   // --- kormány: célérték felé, tempóban lassabban áll be ---
@@ -2395,6 +2428,7 @@ function stepPhysics(dt){
   var yawT = 0;
   if(Math.abs(vF) > 0.15) yawT = (vF / st.wheelbase) * Math.tan(phys.steer);
   yawT = Math.max(-1.7, Math.min(1.7, yawT)) * (off? 0.85:1);
+  if(input.handbrake) yawT *= 1.3; // kézifékkel szűkebben fordul az autó fara
   var yawRate = 11 * Math.pow(1000/st.mass, 0.45); // a limuzin lomábban fordul át
   phys.yaw += (yawT - phys.yaw) * Math.min(1, dt*yawRate);
   state.heading += phys.yaw * dt;
@@ -2405,6 +2439,7 @@ function stepPhysics(dt){
   vR = carVel.x*rx + carVel.z*rz;
   // --- hosszirányú erők: motor (fogyó görbe), fék, lég- és gördülési ellenállás ---
   var topEff = st.top * (off? 0.5:1);
+  if(inWater) topEff = Math.min(topEff, 1.5);
   var aF = 0;
   if(phys.thr > 0.02){
     if(vF < -0.3){ aF += st.brake * 0.85 * phys.thr; } // tolatásból gáz = fékezés
@@ -2427,17 +2462,20 @@ function stepPhysics(dt){
   aF -= vF * Math.abs(vF) * st.dragK * (off? 1.8:1); // légellenállás, autónként a gyári végsebességhez hangolva
   aF -= vF * (off? 0.55:0.002);                   // gördülési ellenállás / terep
   if(!input.gas && !input.brake) aF -= vF * 0.05; // motorfék
+  if(input.handbrake && vF > 0.3) aF -= Math.min(vF*1.1, 3.4); // a kézifék a hátsó kerekeket fogja
+  if(inWater) aF -= vF * 2.0; // a víz közegellenállása
   vF += aF * dt;
   if(vF > topEff) vF = Math.max(topEff, vF - 16*dt); // puha végsebesség-korlát
   if(vF < -8) vF = -8;
   if(!input.gas && !input.brake && Math.abs(vF) < 0.08 && Math.abs(aF) < 0.6) vF = 0;
   // --- oldalirányú tapadás: exponenciális lecsengés; ha túl nagy a
   // csúszás szöge, a gumi „elenged" és az autó sodródik egy kicsit ---
-  var latGrip = st.latGrip * (off? 0.42:1);
+  var latGrip = st.latGrip * (off? 0.42:1) * (input.handbrake? 0.34:1) * (inWater? 0.5:1);
   var slip = Math.atan2(Math.abs(vR), Math.abs(vF)+0.001);
   if(slip > 0.32) latGrip *= 0.55;                       // csúszáshatár fölött
   if(phys.thr > 0.7 && Math.abs(phys.steer) > st.steerMax*0.8) latGrip *= 0.82; // gázon kigyorsítva enyhe túlkormányzottság
   vR *= Math.exp(-latGrip * dt);
+  if(inWater){ var wdamp = Math.exp(-1.6*dt); vF *= wdamp; vR *= wdamp; }
   // --- sebességvektor visszaépítése, pozíció ---
   carVel.set(fx*vF + rx*vR, 0, fz*vF + rz*vR);
   carPos.x += carVel.x * dt;
@@ -2464,7 +2502,7 @@ function stepPhysics(dt){
   var pitchT = Math.max(-0.055, Math.min(0.055, -longAcc * 0.0032 * st.pitchK));
   phys.roll += (rollT - phys.roll) * Math.min(1, dt*6);
   phys.pitch += (pitchT - phys.pitch) * Math.min(1, dt*6);
-  var rumble = (off && Math.abs(vF)>3)? Math.sin(performance.now()*0.045)*0.006 : 0;
+  var rumble = ((off || inWater) && Math.abs(vF)>3)? Math.sin(performance.now()*0.045)*0.006 : 0;
   // talajmagasság: az autó követi a domborzatot és a hegyi szerpentint
   var targetY = surfaceYAt(carPos.x, carPos.z, roadDist);
   carY += (targetY - carY) * Math.min(1, dt*7);
@@ -2476,6 +2514,27 @@ function stepPhysics(dt){
   var spin = vF * dt / 0.34;
   carParts.wheels.forEach(function(w){ w.rotation.x += spin; });
   carParts.frontWheels.forEach(function(w){ w.rotation.y = phys.steer*0.95; });
+  // féklámpa: fékezéskor erősebben világít a hátsó lámpa
+  if(carParts.tailMat) carParts.tailMat.emissiveIntensity = phys.brk > 0.15? 2.8 : 0.9;
+  // --- üzemanyag: fogyasztás menet közben, tankolás a kutaknál ---
+  if(state.fuel > 0){
+    state.fuel = Math.max(0, state.fuel - dt*(0.02 + phys.thr*0.14 + Math.abs(vF)*0.0012));
+    if(state.fuel <= 20 && !state.fuelWarned){ state.fuelWarned = true; showMsg('⚠️ Fogytán az üzemanyag — irány a benzinkút!', 3000); }
+    if(state.fuel <= 0) showMsg('⛽ Kifogyott az üzemanyag! Az R (Vissza az útra) segélytankot ad.', 4200);
+  }
+  var atStation = false;
+  for(var fi=0; fi<GAS_STATIONS.length; fi++){
+    if(Math.hypot(carPos.x-GAS_STATIONS[fi].x, carPos.z-GAS_STATIONS[fi].z) < 30){ atStation = true; break; }
+  }
+  if(atStation && Math.abs(vF) < 1.2 && state.fuel < 100){
+    state.fuel = Math.min(100, state.fuel + 30*dt);
+    if(state.fuel > 25) state.fuelWarned = false;
+    if(state.fuel >= 100){ showMsg('⛽ Tele a tank!', 1800); saveGame(); }
+    else if(performance.now() - phys.fuelMsgT > 1600){
+      phys.fuelMsgT = performance.now();
+      showMsg('⛽ Tankolás… ' + Math.round(state.fuel) + '%', 1300);
+    }
+  }
   return off;
 }
 
@@ -2702,6 +2761,11 @@ function updateLevel(nowMs){
   var g = levelGates[state.gateIdx];
   if(g) g.glowMat.opacity = 0.34 + 0.18*Math.sin(nowMs*0.006); // az aktív kapu pulzál
   if(!g || !state.playing || state.garageOpen || state.mapOpen || state.doneOpen) return;
+  // iránytű-nyíl + távolság a szintdobozban: merre van a következő kapu
+  var gdx = g.x - carPos.x, gdz = g.z - carPos.z;
+  var relDeg = Math.round((Math.atan2(gdx, gdz) - state.heading) * 180/Math.PI - 90);
+  document.getElementById('lvlArrow').style.transform = 'rotate(' + relDeg + 'deg)';
+  document.getElementById('lvlDist').textContent = Math.round(Math.hypot(gdx, gdz)) + ' m';
   // áthajtás-érzékelés: az autó a kapu közepének közelébe ér (a kapu
   // 12,8 m széles, az utak 11,5–13,5 m szélesek, így a 8,5 m-es kör
   // pontosan az áthajtást fedi le, a kapu melletti elhaladást nem)
@@ -2967,6 +3031,68 @@ function buildRiverBridges(){
   deck(-300, 352, 58, 12.5, Math.atan2(-212, 120)); // a tóparti út hídja
 }
 
+/* ================= FORGALOM: AI autók az autópályán =================
+   Korábban az autópálya teljesen üres volt — a GTA / Forza világokban
+   forgalom is van. Öt egyszerű AI autó jár a két pályatesten, magyar
+   jobb oldali közlekedéssel: kelet felé a déli, nyugat felé az északi
+   pályatesten. Egy sávon belül azonos tempóval mennek, így nem érik
+   utol egymást; a játékos autójával ütközni tudnak. */
+var traffic = [];
+function makeTrafficCar(color){
+  var g = new THREE.Group();
+  var bm = new THREE.MeshStandardMaterial({color:color, roughness:0.4, metalness:0.4});
+  var body = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.55, 4.3), bm); body.position.y = 0.58; g.add(body);
+  var cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 2.1),
+    new THREE.MeshStandardMaterial({color:0x10161f, roughness:0.3, metalness:0.2}));
+  cab.position.set(0, 1.08, -0.15); g.add(cab);
+  var wm = new THREE.MeshStandardMaterial({color:0x14161a, roughness:0.9});
+  [[-0.82,1.35],[0.82,1.35],[-0.82,-1.35],[0.82,-1.35]].forEach(function(wp){
+    var w = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.24,14), wm);
+    w.rotation.z = Math.PI/2; w.position.set(wp[0], 0.34, wp[1]); g.add(w);
+  });
+  var hl = new THREE.MeshStandardMaterial({color:0xfff6d8, emissive:0xffedb8, emissiveIntensity:1.6});
+  var tl = new THREE.MeshStandardMaterial({color:0x8a1010, emissive:0xb01414, emissiveIntensity:1.2});
+  [-0.55,0.55].forEach(function(x){
+    var h = new THREE.Mesh(new THREE.BoxGeometry(0.34,0.12,0.05), hl); h.position.set(x,0.62,2.16); g.add(h);
+    var t = new THREE.Mesh(new THREE.BoxGeometry(0.36,0.12,0.05), tl); t.position.set(x,0.66,-2.16); g.add(t);
+  });
+  scene.add(g);
+  return g;
+}
+function buildTraffic(){
+  traffic = [];
+  var defs = [
+    {lane:-384.5, dir:1, speed:26, x:-1000, color:0xb9c0c7},
+    {lane:-384.5, dir:1, speed:26, x:150, color:0x2e6fc2},
+    {lane:-384.5, dir:1, speed:26, x:1050, color:0xe8b13a},
+    {lane:-399.5, dir:-1, speed:24, x:800, color:0x3f9e57},
+    {lane:-399.5, dir:-1, speed:24, x:-350, color:0x8a4d9c}
+  ];
+  defs.forEach(function(d){
+    var grp = makeTrafficCar(d.color);
+    grp.rotation.y = d.dir===1? Math.PI/2 : -Math.PI/2;
+    grp.position.set(d.x, 0, d.lane);
+    traffic.push({grp:grp, x:d.x, z:d.lane, dir:d.dir, speed:d.speed});
+  });
+}
+var trafficMsgT = 0;
+function updateTraffic(dt){
+  for(var i=0;i<traffic.length;i++){
+    var t = traffic[i];
+    t.x += t.dir * t.speed * dt;
+    if(t.x > 1490) t.x = -1490; else if(t.x < -1490) t.x = 1490;
+    t.grp.position.x = t.x;
+    var dx = carPos.x - t.x, dz = carPos.z - t.z;
+    var d2 = dx*dx + dz*dz;
+    if(d2 < 12.5 && d2 > 0.0001){
+      var d = Math.sqrt(d2), push = 3.55 - d;
+      carPos.x += dx/d*push; carPos.z += dz/d*push;
+      if(typeof carVel!=='undefined') carVel.multiplyScalar(0.3);
+      if(performance.now() - trafficMsgT > 1500){ trafficMsgT = performance.now(); showMsg('💥 Ütközés egy autóval!', 1200); }
+    }
+  }
+}
+
 /* ================= HANG ================= */
 function startAudio(){
   if(audioCtx) { if(audioCtx.state==='suspended') audioCtx.resume(); return; }
@@ -3162,6 +3288,34 @@ function toggleMap(force){
   if(state.mapOpen) drawMap(document.getElementById('bigmap'), true);
 }
 
+/* Műszerfal: sebességfokozat + fordulatszám-sáv + üzemanyagszint.
+   A fokozat a sebesség / végsebesség arányából jön (mint az arcade
+   játékok kijelzői), a fordulatszám a fokozatsávon belüli helyzet. */
+function updateDash(){
+  var st = effStats();
+  var v = state.speed, av = Math.abs(v);
+  var gear, rpm;
+  if(v < -0.4){ gear = 'R'; rpm = Math.min(1, 0.3 + av/8*0.7); }
+  else {
+    var edges = [0.15, 0.32, 0.50, 0.70, 0.88], r = av/Math.max(st.top,1), gnum = 1;
+    while(gnum < 6 && r > edges[gnum-1]) gnum++;
+    gear = '' + gnum;
+    var lo = gnum===1? 0 : edges[gnum-2], hi = gnum===6? 1 : edges[gnum-1];
+    rpm = 0.22 + 0.78 * Math.max(0, Math.min(1, (r-lo)/Math.max(hi-lo, 0.01)));
+    if(av < 0.4 && input.gas && state.fuel > 0) rpm = Math.max(rpm, 0.55); // álló helyzetben felpörög a motor
+  }
+  var gn = document.getElementById('gearNum');
+  if(gn.textContent !== gear) gn.textContent = gear;
+  var rb = document.getElementById('rpmBar');
+  rb.style.width = Math.round(rpm*100) + '%';
+  rb.style.background = rpm > 0.86? '#ff5a4e' : '#39c2ff';
+  var fb = document.getElementById('fuelBar');
+  fb.style.width = Math.round(state.fuel) + '%';
+  fb.style.background = state.fuel <= 20? '#ff5a4e' : '#52d273';
+  var fp = document.getElementById('fuelPct'), ftxt = Math.round(state.fuel) + '%';
+  if(fp.textContent !== ftxt) fp.textContent = ftxt;
+}
+
 /* ================= KAMERA + FŐ CIKLUS ================= */
 var camPos = new THREE.Vector3(0,6,250), garageAngle = 0, frame = 0;
 function animate(){
@@ -3170,7 +3324,7 @@ function animate(){
     var nowMs = performance.now();
     var dt = Math.min((nowMs - clock.last)/1000, 0.05); clock.last = nowMs;
     var off = false;
-    if(state.playing && !state.garageOpen && !state.mapOpen && !state.doneOpen) off = stepPhysics(dt);
+    if(state.playing && !state.garageOpen && !state.mapOpen && !state.doneOpen){ off = stepPhysics(dt); updateTraffic(dt); }
     if(carGroup){
       if(state.garageOpen){
         garageAngle += dt*0.5;
@@ -3200,6 +3354,8 @@ function animate(){
     }
     // HUD
     document.getElementById('speedVal').textContent = Math.round(Math.abs(state.speed)*3.6);
+    updateDash();
+    if(frame % 300 === 0 && state.playing) saveGame(); // üzemanyag + legjobb köridő mentése menet közben is
     if(frame % 12 === 0){ updateZone(); drawMap(document.getElementById('minimap'), false); }
     updateLevel(nowMs);
     if(state.mapOpen && frame % 30 === 0) drawMap(document.getElementById('bigmap'), true);
@@ -3237,6 +3393,7 @@ function init(){
   carPos.set(spawn.x, 0, spawn.z);
   camPos.set(spawn.x - 12, 4, spawn.z);
   buildCar();
+  buildTraffic(); // AI forgalom az autópályára
   renderCarCards(); renderPerf(); renderLook();
   renderLevelCards();
   // „Mégis játszom állóban” — álló telefonon is elindulhat a játék
