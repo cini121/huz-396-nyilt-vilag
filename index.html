@@ -88,6 +88,15 @@
   .bigBtn:active{filter:brightness(1.15);}
   .ghostBtn{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:12px;
     padding:10px 16px;font-size:15px;font-weight:600;}
+  /* szintválasztó + szintállapot */
+  .lvlCard{border:2px solid var(--accent);border-radius:14px;padding:12px;background:rgba(255,176,46,.07);text-align:left;}
+  .lvlCard .nm{font-size:17px;font-weight:800;}
+  .lvlCard .ds{font-size:13px;color:var(--dim);line-height:1.45;margin-top:4px;}
+  .lvlCard .doneTag{color:var(--ok);font-weight:800;font-size:14px;margin-top:7px;}
+  #lvlBox{background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:6px 12px;text-align:right;display:none;pointer-events:auto;}
+  #lvlBox .big{font-size:17px;font-weight:700;}
+  #lvlBox .small{font-size:12px;color:var(--dim);}
+  #lvlBox button{margin-top:5px;padding:4px 10px;font-size:12px;min-height:32px;min-width:0;}
   .keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--dim);margin-top:10px;}
   .keys b{color:var(--ink);background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-weight:700;}
   /* garage */
@@ -158,6 +167,7 @@
   <div id="topbar">
     <div id="locBox"><div id="locName">Éjszakai híd</div><div id="locSub">Kiindulópont Hídvégnél</div></div>
     <div id="lapBox"><div class="big" id="lapInfo">Kör: 0</div><div class="small" id="lapTime">Idő: 0:00.0</div></div>
+    <div id="lvlBox"><div class="big" id="lvlInfo">3. szint · Kapu 1/3</div><div class="small" id="lvlNext">Következő: Szerpentin kapu</div><button class="hbtn" id="btnQuitLevel">✕ Kilépés a szintből</button></div>
     <div id="topBtns">
       <button class="hbtn" id="btnMap">🗺 Térkép</button>
       <button class="hbtn" id="btnGarage">🔧 Garázs</button>
@@ -186,7 +196,9 @@
     <p class="sub">Szabad autózás egy kb. 3 km × 3 km-es térképen: két falu szerpentines úttal, hosszú autópálya, részletes versenypálya,
       az éjszakai híd és a hajnali város. Válassz autót, tuningolj a garázsban, és indulj!</p>
     <div class="carGrid" id="startCars"></div>
-    <button class="bigBtn" id="btnStart">▶ INDULÁS</button>
+    <h2>Szintek</h2>
+    <div id="levelList"></div>
+    <button class="bigBtn" id="btnStart">▶ INDULÁS — SZABAD AUTÓZÁS</button>
     <div class="keys">
       <span><b>W</b> gáz</span><span><b>S</b> fék / tolat</span><span><b>A</b> <b>D</b> kormány</span>
       <span><b>G</b> garázs</span><span><b>M</b> térkép</span><span><b>R</b> vissza az útra</span>
@@ -240,8 +252,20 @@
       <span><i style="background:#c9a2ff"></i>Versenypálya</span>
       <span><i style="background:#8be08b"></i>Autópálya (észak)</span>
       <span><i style="background:#6ec3ff"></i>Éjszakai híd (rajt)</span>
+      <span><i style="background:#ffb02e"></i>3. szint következő kapuja</span>
     </div>
     <button class="bigBtn" id="btnCloseMap">Vissza a vezetéshez</button>
+  </div>
+</div>
+
+<!-- LEVEL DONE -->
+<div class="overlay" id="levelDone" style="display:none">
+  <div class="card" style="text-align:center;max-width:520px">
+    <h1>🏁 Célba értél!</h1>
+    <p class="sub" style="font-size:16px">3. szint teljesítve — Hídvég–Hajnalfalu–Autópálya.<br>
+      Mindhárom világító kapun áthajtottál, sorban: Szerpentin kapu, Hajnalfalu kapu, Autópálya kapu. A teljesítés elmentve.</p>
+    <button class="bigBtn" id="btnFreeRoam">▶ Szabad autózás</button>
+    <button class="ghostBtn" id="btnRestartLevel" style="margin-top:10px">↺ 3. szint újra</button>
   </div>
 </div>
 
@@ -305,13 +329,14 @@ function defaultTune(carId){
 var state = {
   carId:'peugeot', playing:false, garageOpen:false, mapOpen:false,
   tunes:{ peugeot:defaultTune('peugeot'), sport:defaultTune('sport'), limo:defaultTune('limo') },
-  speed:0, heading:0, laps:0, lapStart:0, bestLap:0, cpIndex:0, lapArmed:false
+  speed:0, heading:0, laps:0, lapStart:0, bestLap:0, cpIndex:0, lapArmed:false,
+  level:0, gateIdx:0, levelsDone:{}, doneOpen:false
 };
 function tune(){ return state.tunes[state.carId]; }
 /* ================= MENTÉS (localStorage) ================= */
 var SAVE_KEY = 'huz396-nyilt-vilag-save-v1';
 function saveGame(){
-  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({carId:state.carId, tunes:state.tunes})); }catch(e){}
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({carId:state.carId, tunes:state.tunes, levelsDone:state.levelsDone})); }catch(e){}
 }
 function loadGame(){
   try{
@@ -332,6 +357,7 @@ function loadGame(){
       if(typeof s.lightPow==='number') t.lightPow=Math.max(1,Math.min(10,s.lightPow));
       state.tunes[id]=t;
     });
+    if(d.levelsDone && typeof d.levelsDone==='object' && d.levelsDone[3]) state.levelsDone = {3:true};
   }catch(e){}
 }
 function hpOf(carId){
@@ -1334,183 +1360,441 @@ function profileMesh(pts, width, material){
   mesh.castShadow = true;
   return mesh;
 }
+function lionTexture(){
+  // Peugeot oroszlán embléma: ezüst oroszlán-sziluett átlátszó alapon,
+  // canvasra rajzolva — sörény, test, lábak, farok ív.
+  var cv=document.createElement('canvas'); cv.width=128; cv.height=128;
+  var c=cv.getContext('2d');
+  c.fillStyle='#d9dee4'; c.strokeStyle='#d9dee4';
+  // farok: ívelt, végén bojttal
+  c.lineWidth=7; c.lineCap='round';
+  c.beginPath(); c.moveTo(88,62); c.quadraticCurveTo(112,58,108,34); c.stroke();
+  c.beginPath(); c.arc(108,30,6,0,Math.PI*2); c.fill();
+  // test
+  c.save(); c.translate(66,66); c.rotate(-0.06);
+  c.beginPath(); c.ellipse(0,0,30,15,0,0,Math.PI*2); c.fill(); c.restore();
+  // lábak
+  [[42,76],[56,78],[80,78],[92,74]].forEach(function(p){
+    c.fillRect(p[0]-4,p[1],8,24);
+    c.fillRect(p[0]-5,p[1]+22,12,5);
+  });
+  // sörény: tüskés kör a fej körül
+  var mx=34,my=48;
+  for(var i=0;i<10;i++){
+    var a=i/10*Math.PI*2;
+    c.beginPath();
+    c.moveTo(mx+Math.cos(a-0.28)*13, my+Math.sin(a-0.28)*13);
+    c.lineTo(mx+Math.cos(a)*22, my+Math.sin(a)*22);
+    c.lineTo(mx+Math.cos(a+0.28)*13, my+Math.sin(a+0.28)*13);
+    c.closePath(); c.fill();
+  }
+  c.beginPath(); c.arc(mx,my,14,0,Math.PI*2); c.fill();
+  // fej / pofa előre néz
+  c.beginPath(); c.ellipse(mx-8,my+3,8,6,-0.3,0,Math.PI*2); c.fill();
+  var t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+function badgeTexture(text){
+  var cv=document.createElement('canvas'); cv.width=256; cv.height=48;
+  var c=cv.getContext('2d');
+  c.fillStyle='#e8ecf0'; c.font='bold 30px Arial'; c.textAlign='center';
+  c.fillText(text,128,34);
+  var t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
 function buildCar(){
   if(carGroup){ scene.remove(carGroup); }
   var cfg = CARS[state.carId], t = tune();
-  var is206 = state.carId==='peugeot';
+  var id = state.carId;
+  var is206 = id==='peugeot', isSport = id==='sport', isLimo = id==='limo';
   carGroup = new THREE.Group(); carGroup.rotation.order = 'YXZ'; carParts = {wheels:[], frontWheels:[]};
   var L=cfg.len, W=cfg.wid, H=cfg.hgt;
-  var bodyMat = new THREE.MeshStandardMaterial({color:t.color, roughness:0.24, metalness:0.35});
+  /* Fényes autófesték: alacsony érdesség, fémes csillogás, két tónusú
+     árnyékolás külön alsó szoknyával és sötétebb részletekkel. */
+  var bodyMat = new THREE.MeshPhysicalMaterial({color:t.color, roughness:0.32, metalness:0.55,
+    clearcoat:0.7, clearcoatRoughness:0.25});
   carParts.bodyMat = bodyMat;
-  var hoodMat = new THREE.MeshStandardMaterial({color:0x14161a, roughness:0.4, metalness:0.3});
+  var hoodMat = new THREE.MeshPhysicalMaterial({color:0x14161a, roughness:0.38, metalness:0.4,
+    clearcoat:0.5, clearcoatRoughness:0.3});
   carParts.hoodMat = hoodMat;
-  // Egyenletes sötét üveg: matt, fémesség nélkül — így nem ver vissza
-  // egy világos foltot a lámpák / hold fénye a hátsó ablak közepére.
-  var glassMat = new THREE.MeshStandardMaterial({color:0x0d1218, roughness:0.92, metalness:0.0});
-  if(is206){
-    /* ===== PEUGEOT 206 — igazi ferdehátú forma =====
-       Alacsony, lekerekített orr, lejtős motorháztető-vonal, ívelt tető,
-       meredeken csapott ferde hát kicsi hátsó ablakkal. Nem doboz: az alsó
-       karosszéria és az üvegház is oldalprofilból van kihúzva. */
-    var lower = profileMesh([
-      [-1.90,0.27],[-1.97,0.46],[-1.96,0.78],[-1.87,0.94],[-0.90,0.99],
-      [0.95,0.97],[1.70,0.86],[1.93,0.69],[1.96,0.46],[1.89,0.27]
-    ], W, bodyMat);
-    carGroup.add(lower); carParts.bodyY = 0.62;
-    var glass = profileMesh([
-      [-1.84,0.93],[-1.52,1.21],[-1.14,1.35],[-0.35,1.41],[0.28,1.40],
-      [0.90,0.99],[0.50,0.94],[-0.70,0.93]
-    ], W*0.84, glassMat);
-    carGroup.add(glass);
-    // ívelt fehér tetőlemez az üvegház tetején
-    var roof206 = new THREE.Mesh(new THREE.BoxGeometry(W*0.88, 0.055, 1.5), bodyMat);
-    roof206.position.set(0, 1.455, -0.42); roof206.rotation.x = 0.015;
-    roof206.castShadow = true; carGroup.add(roof206);
-    // fekete motorháztető, az orr felé lejtve
-    var hood206 = new THREE.Mesh(new THREE.BoxGeometry(W*0.86, 0.05, 1.02), hoodMat);
-    hood206.position.set(0, 0.95, 1.31); hood206.rotation.x = 0.13; carGroup.add(hood206);
-    // kerékjárati ívek: sötét korong minden kerék mögött, hogy a kerék
-    // igazi kerékjáratban üljön, ne a doboz oldalára ragasztva
-    [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(wp){
-      var arch = new THREE.Mesh(new THREE.CylinderGeometry(0.47,0.47,0.06,18), mat(0x0b0d0f,0.95));
-      arch.rotation.z = Math.PI/2;
-      arch.position.set(wp[0]*(W/2-0.03), 0.37, wp[1]*(L/2-0.72));
-      carGroup.add(arch);
-    });
-    // oldalsó díszléc-csíkok (csak az oldalakon, nem körbefutó doboz)
-    [-1,1].forEach(function(s){
-      var strip = box(0.03, 0.07, L*0.52, 0x1b1e22, 0.6);
-      strip.position.set(s*(W/2+0.015), 0.55, -0.1); carGroup.add(strip);
-    });
-  } else {
-    var body = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), bodyMat);
-    body.position.y = 0.32+H/2; body.castShadow=true; carGroup.add(body); carParts.bodyY = body.position.y;
-    // lekerekített orr / far
-    var nose = new THREE.Mesh(new THREE.BoxGeometry(W*0.94, H*0.62, 0.5), bodyMat);
-    nose.position.set(0, 0.32+H*0.36, L/2+0.16); nose.castShadow=true; carGroup.add(nose);
-    // utastér üveggel
-    var cabin = new THREE.Mesh(new THREE.BoxGeometry(W*0.84, cfg.cabinH, L*0.46), glassMat);
-    cabin.position.set(0, 0.32+H+cfg.cabinH/2-0.04, -L*0.05); cabin.castShadow=true; carGroup.add(cabin);
-    var roof = new THREE.Mesh(new THREE.BoxGeometry(W*0.8, 0.07, L*0.4), bodyMat);
-    roof.position.set(0, 0.32+H+cfg.cabinH+0.02, -L*0.05); carGroup.add(roof);
-    // motorháztető (elől, külön anyag a tuninghoz)
-    var hood = new THREE.Mesh(new THREE.BoxGeometry(W*0.9, 0.07, L*0.3), hoodMat);
-    hood.position.set(0, 0.32+H+0.02, L*0.3); carGroup.add(hood);
-    var trim = box(W+0.03, 0.09, L*0.7, 0x1b1e22, 0.6); trim.position.set(0,0.52,0); carGroup.add(trim);
+  var glassMat = new THREE.MeshStandardMaterial({color:0x0d141c, roughness:0.85, metalness:0.05});
+  var darkMat = mat(0x14161a, 0.85);
+  var blackGloss = new THREE.MeshStandardMaterial({color:0x0c0e10, roughness:0.35, metalness:0.4});
+  var chromeMat = new THREE.MeshStandardMaterial({color:0xdfe5ea, roughness:0.16, metalness:0.95});
+  var satinMat = new THREE.MeshStandardMaterial({color:0x3a4046, roughness:0.45, metalness:0.7});
+
+  /* Ívelt profil: sok pontból álló oldalnézet, erős lekerekítő éllel —
+     így a karosszéria nem doboz, hanem áramvonalas, domború felület. */
+  function prof(pts, width, material, bev){
+    var shape = new THREE.Shape();
+    shape.moveTo(pts[0][0], pts[0][1]);
+    for(var i=1;i<pts.length;i++) shape.lineTo(pts[i][0], pts[i][1]);
+    shape.closePath();
+    var b = bev==null? 0.07 : bev;
+    var depth = Math.max(0.2, width-b*2);
+    var geo = new THREE.ExtrudeGeometry(shape, {depth:depth, bevelEnabled:true,
+      bevelThickness:b, bevelSize:b*0.9, bevelSegments:3, steps:1, curveSegments:6});
+    geo.translate(0, 0, -depth/2);
+    geo.rotateY(-Math.PI/2);
+    var mesh = new THREE.Mesh(geo, material);
+    mesh.castShadow = true;
+    return mesh;
   }
-  // hűtőrács krómcsíkkal, tükrök, kilincsek, kipufogó — apró részletek a fényezéshez
-  var grille = box(W*0.52, 0.16, 0.06, 0x0c0e10, 0.5, 0.4);
-  grille.position.set(0, is206? 0.52 : 0.32+H*0.38, is206? 1.95 : L/2+0.43); carGroup.add(grille);
-  var chrome = box(W*0.52, 0.045, 0.07, 0xd7dde3, 0.2, 0.9);
-  chrome.position.set(0, is206? 0.62 : 0.32+H*0.47, is206? 1.95 : L/2+0.43); carGroup.add(chrome);
-  [-1,1].forEach(function(s){
-    var mir = box(0.1, 0.12, 0.2, 0x14161a, 0.4, 0.3);
-    mir.position.set(s*(W/2+0.09), is206? 1.12 : 0.32+H+cfg.cabinH*0.45, L*0.16); carGroup.add(mir);
-    var handleF = box(0.04, 0.05, 0.3, 0x1b1e22, 0.5, 0.4);
-    handleF.position.set(s*(W/2+0.01), 0.32+H*0.72, L*0.08); carGroup.add(handleF);
-    var handleB = handleF.clone(); handleB.position.z = -L*0.22; carGroup.add(handleB);
+  function bx(w,h,d,material,x,y,z,rx,ry,rz){
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
+    m.position.set(x,y,z);
+    if(rx) m.rotation.x=rx; if(ry) m.rotation.y=ry; if(rz) m.rotation.z=rz;
+    m.castShadow = true; carGroup.add(m); return m;
+  }
+
+  var P = {}; // autónkénti méretek / pozíciók
+  if(is206){
+    /* ===== PEUGEOT 206 — felismerhető ferdehátú ===== */
+    var lower206 = prof([
+      [1.84,0.24],[1.94,0.33],[1.97,0.50],[1.95,0.66],[1.86,0.79],[1.62,0.885],
+      [1.25,0.945],[0.80,0.97],[0.30,0.985],[-0.30,0.99],[-0.90,0.99],[-1.40,0.975],
+      [-1.72,0.945],[-1.90,0.86],[-1.955,0.72],[-1.96,0.55],[-1.93,0.38],[-1.85,0.26]
+    ], W, bodyMat, 0.075);
+    carGroup.add(lower206); carParts.bodyY = 0.62;
+    var glass206 = prof([
+      [-1.78,0.93],[-1.68,1.08],[-1.50,1.24],[-1.18,1.36],[-0.75,1.425],[-0.25,1.445],
+      [0.22,1.435],[0.52,1.385],[0.72,1.24],[0.90,1.02],[0.94,0.96],
+      [0.40,0.93],[-0.60,0.925],[-1.45,0.93]
+    ], W*0.82, glassMat, 0.06);
+    carGroup.add(glass206);
+    // ívelt tetőlemez a karosszéria színében
+    carGroup.add(prof([
+      [-1.56,1.235],[-1.30,1.36],[-0.90,1.435],[-0.40,1.475],[0.10,1.47],[0.42,1.415],
+      [0.58,1.335],[0.44,1.375],[0.08,1.42],[-0.42,1.425],[-0.90,1.385],[-1.28,1.315],[-1.47,1.20]
+    ], W*0.87, bodyMat, 0.03));
+    // fekete motorháztető, az orr felé lejtve, az ívet követve
+    carGroup.add(prof([
+      [1.88,0.815],[1.60,0.905],[1.20,0.96],[0.75,0.99],[0.48,1.005],
+      [0.52,0.955],[0.80,0.935],[1.22,0.905],[1.58,0.85],[1.82,0.765]
+    ], W*0.76, hoodMat, 0.025));
+    P = { wz: cfg.wheelbase/2, tireR:0.335, tireW:0.235, hlY:0.80, hlZ:1.80, hlX:0.55,
+      tailY:1.00, tailZ:-1.955, tailX:0.66, grilleY:0.55, grilleZ:1.965,
+      plateFY:0.36, plateFZ:2.0, plateBY:0.60, plateBZ:-2.0,
+      mirrorY:1.10, mirrorZ:0.74, handleY:0.86, doors:[0.28,-0.62],
+      bumperFY:0.40, bumperFZ:1.90, bumperBY:0.40, bumperBZ:-1.92,
+      exhaustX:0.42, badge:'206' };
+  } else if(isSport){
+    /* ===== FALCO GT SPORT — alacsony, széles sportautó ===== */
+    var lowerS = prof([
+      [1.92,0.15],[2.06,0.22],[2.12,0.36],[2.09,0.50],[1.94,0.60],[1.60,0.665],
+      [1.15,0.72],[0.65,0.78],[0.10,0.825],[-0.55,0.855],[-1.20,0.875],[-1.72,0.895],
+      [-1.98,0.875],[-2.09,0.78],[-2.115,0.58],[-2.10,0.38],[-2.03,0.22],[-1.90,0.145]
+    ], W, bodyMat, 0.07);
+    carGroup.add(lowerS); carParts.bodyY = 0.52;
+    var glassS = prof([
+      [-1.90,0.875],[-1.62,0.99],[-1.20,1.10],[-0.70,1.185],[-0.15,1.215],[0.32,1.175],
+      [0.66,1.05],[0.92,0.875],[0.40,0.845],[-0.60,0.845],[-1.55,0.86]
+    ], W*0.76, glassMat, 0.055);
+    carGroup.add(glassS);
+    carGroup.add(prof([
+      [-1.52,1.045],[-1.10,1.145],[-0.55,1.21],[-0.05,1.235],[0.36,1.19],[0.55,1.10],
+      [0.40,1.135],[-0.02,1.175],[-0.55,1.155],[-1.08,1.09],[-1.42,0.995]
+    ], W*0.80, bodyMat, 0.025));
+    // motorháztető-panel két erővonallal (a tuning színezi)
+    var hoodS = bx(W*0.62, 0.035, 1.15, hoodMat, 0, 0.755, 1.28, 0.10); hoodS.castShadow=false;
+    [-1,1].forEach(function(s){
+      var dome = bx(0.16, 0.03, 1.0, bodyMat, s*W*0.20, 0.775, 1.26, 0.10); dome.castShadow=false;
+    });
+    // oldalsó légbeömlők az ajtók mögött
+    [-1,1].forEach(function(s){
+      var intake = bx(0.05, 0.30, 0.78, blackGloss, s*(W/2+0.01), 0.56, -0.72, 0, 0, 0);
+      intake.rotation.x = -0.06;
+      var fin = bx(0.055, 0.05, 0.72, bodyMat, s*(W/2+0.015), 0.72, -0.72);
+    });
+    // első splitter és hátsó diffúzor
+    bx(W*0.96, 0.07, 0.34, blackGloss, 0, 0.13, 2.02);
+    bx(W*0.88, 0.15, 0.30, blackGloss, 0, 0.20, -2.06);
+    [-0.45,-0.15,0.15,0.45].forEach(function(fx){
+      bx(0.035, 0.13, 0.26, blackGloss, fx, 0.19, -2.07);
+    });
+    P = { wz: cfg.wheelbase/2, tireR:0.36, tireW:0.30, hlY:0.60, hlZ:2.06, hlX:0.58,
+      tailY:0.83, tailZ:-2.115, tailX:0.60, grilleY:0.30, grilleZ:2.115,
+      plateFY:0.30, plateFZ:2.14, plateBY:0.52, plateBZ:-2.16,
+      mirrorY:0.98, mirrorZ:0.86, handleY:0.74, doors:[0.05],
+      bumperFY:0.30, bumperFZ:2.0, bumperBY:0.32, bumperBZ:-2.02,
+      exhaustX:0.16, badge:'FALCO GT' };
+  } else {
+    /* ===== BARON 500 LIMUZIN — hosszú, elegáns szedán ===== */
+    var lowerL = prof([
+      [2.36,0.26],[2.50,0.35],[2.545,0.52],[2.52,0.70],[2.36,0.835],[1.95,0.905],
+      [1.35,0.95],[0.70,0.975],[0.0,0.99],[-0.80,0.995],[-1.60,0.99],[-2.10,0.965],
+      [-2.40,0.915],[-2.525,0.80],[-2.55,0.60],[-2.52,0.42],[-2.42,0.29]
+    ], W, bodyMat, 0.07);
+    carGroup.add(lowerL); carParts.bodyY = 0.63;
+    var glassL = prof([
+      [-2.28,0.965],[-2.20,1.13],[-2.00,1.315],[-1.62,1.435],[-1.05,1.50],[-0.35,1.525],
+      [0.35,1.515],[0.85,1.45],[1.13,1.235],[1.34,1.02],[1.38,0.985],
+      [0.70,0.965],[-0.80,0.96],[-1.90,0.955]
+    ], W*0.83, glassMat, 0.055);
+    carGroup.add(glassL);
+    carGroup.add(prof([
+      [-2.06,1.27],[-1.75,1.415],[-1.25,1.495],[-0.55,1.535],[0.15,1.53],[0.68,1.465],
+      [0.94,1.345],[0.76,1.395],[0.12,1.475],[-0.58,1.48],[-1.24,1.44],[-1.72,1.355],[-1.96,1.225]
+    ], W*0.88, bodyMat, 0.03));
+    // hosszú motorháztető-panel króm középvonallal
+    var hoodL = bx(W*0.66, 0.03, 1.55, hoodMat, 0, 0.965, 1.62, 0.055); hoodL.castShadow=false;
+    bx(0.05, 0.02, 1.5, chromeMat, 0, 0.985, 1.62, 0.055).castShadow=false;
+    // króm ablakkeret az üvegház körül
+    [-1,1].forEach(function(s){
+      bx(0.03, 0.045, 2.9, chromeMat, s*(W*0.415+0.008), 1.475, -0.42).castShadow=false;
+      bx(0.03, 0.045, 3.1, chromeMat, s*(W*0.415+0.008), 0.975, -0.42).castShadow=false;
+    });
+    // króm oldaldíszléc végig az oldalán
+    [-1,1].forEach(function(s){
+      bx(0.025, 0.05, L*0.86, chromeMat, s*(W/2+0.006), 0.60, 0).castShadow=false;
+    });
+    P = { wz: cfg.wheelbase/2, tireR:0.365, tireW:0.27, hlY:0.72, hlZ:2.52, hlX:0.60,
+      tailY:0.82, tailZ:-2.545, tailX:0.58, grilleY:0.62, grilleZ:2.545,
+      plateFY:0.38, plateFZ:2.56, plateBY:0.58, plateBZ:-2.58,
+      mirrorY:1.16, mirrorZ:1.22, handleY:0.90, doors:[0.42,-0.78],
+      bumperFY:0.42, bumperFZ:2.44, bumperBY:0.42, bumperBZ:-2.46,
+      exhaustX:0.62, badge:'BARON 500' };
+  }
+
+  /* --- kerékjárati ívek: sötét betét + ívszegély minden keréknél --- */
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(wp){
+    var arch = new THREE.Mesh(new THREE.CylinderGeometry(P.tireR+0.10, P.tireR+0.10, W*0.30, 20), mat(0x0a0c0e,0.95));
+    arch.rotation.z = Math.PI/2;
+    arch.position.set(0, P.tireR+0.02, wp[1]*P.wz);
+    carGroup.add(arch);
+    [-1,1].forEach(function(s){
+      var lip = new THREE.Mesh(new THREE.TorusGeometry(P.tireR+0.085, 0.032, 8, 22, Math.PI),
+        isLimo? chromeMat : blackGloss);
+      lip.geometry.rotateY(Math.PI/2);
+      lip.position.set(s*(W/2+0.008), P.tireR+0.02, wp[1]*P.wz);
+      carGroup.add(lip);
+    });
   });
-  // Kipufogó: vízszintesen (tengelye pontosan az autó hossztengelyével
-  // párhuzamos), fémes ezüst színben, a hátsó lökhárító alá behúzva —
-  // csak a vége látszik ki, nem lóg ki ferdén az autó alól.
-  var exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.048,0.048,0.30,12),
-    new THREE.MeshStandardMaterial({color:0xc9ced4, roughness:0.28, metalness:0.75}));
-  exhaust.rotation.set(Math.PI/2, 0, 0);
-  exhaust.position.set(W*0.30, 0.20, -L/2+0.02); carGroup.add(exhaust);
-  var exhaustTip = new THREE.Mesh(new THREE.CylinderGeometry(0.052,0.052,0.03,12),
-    new THREE.MeshStandardMaterial({color:0x3a3f45, roughness:0.45, metalness:0.7}));
-  exhaustTip.rotation.set(Math.PI/2, 0, 0);
-  exhaustTip.position.set(W*0.30, 0.20, -L/2-0.12); carGroup.add(exhaustTip);
-  // lökhárítók
-  var bumF = box(W*0.98, 0.22, 0.24, 0x1b1e22, 0.6);
-  bumF.position.set(0, 0.42, is206? 1.9 : L/2+0.3); carGroup.add(bumF);
-  var bumB = box(W*0.98, 0.22, 0.24, 0x1b1e22, 0.6);
-  bumB.position.set(0, 0.42, is206? -1.92 : -L/2-0.08); carGroup.add(bumB);
-  // fényszórók és hátsó lámpák
+  // küszöb / szoknya a két tengely között
+  [-1,1].forEach(function(s){
+    bx(0.05, 0.16, P.wz*2-0.5, blackGloss, s*(W/2-0.01), 0.24, 0);
+  });
+
+  /* --- ajtóvonalak, kilincsek, tükrök, B-oszlop --- */
+  [-1,1].forEach(function(s){
+    P.doors.forEach(function(dz){
+      bx(0.02, 0.52, 0.022, darkMat, s*(W/2+0.002), 0.66, dz).castShadow=false;
+      var handle = bx(0.03, 0.045, 0.26, isLimo? chromeMat : darkMat, s*(W/2+0.008), P.handleY, dz+0.28);
+      handle.castShadow=false;
+    });
+    // tükör: kar + karosszéria-színű ház + üveglap
+    bx(0.10, 0.03, 0.05, darkMat, s*(W/2+0.05), P.mirrorY+0.02, P.mirrorZ).castShadow=false;
+    var mirH = bx(0.05, 0.13, 0.22, bodyMat, s*(W/2+0.115), P.mirrorY, P.mirrorZ);
+    bx(0.012, 0.10, 0.18, glassMat, s*(W/2+0.145), P.mirrorY, P.mirrorZ).castShadow=false;
+    // B-oszlop az üvegen
+    bx(0.05, 0.42, 0.07, blackGloss, s*(W*(is206?0.41:isSport?0.38:0.415)),
+      is206?1.17:(isSport?1.0:1.24), is206?-0.15:(isSport?-0.25:-0.45)).castShadow=false;
+  });
+  // tetőantenna
+  if(is206){
+    var ant = bx(0.025, 0.16, 0.025, darkMat, 0, 1.55, -1.15); ant.rotation.x = 0.25;
+  } else {
+    var fin = bx(0.03, 0.075, 0.20, bodyMat, 0, isSport?1.27:1.565, isSport?-1.35:-1.95);
+    fin.rotation.x = -0.15;
+  }
+  if(is206){ // hátsó ablaktörlő a ferde háton
+    var wiper = bx(0.02, 0.02, 0.5, darkMat, 0.1, 1.13, -1.72); wiper.rotation.set(0.5, 0, 0.5);
+  }
+
+  /* --- lökhárítók: karosszéria-színű, fekete betéttel --- */
+  var bumF = bx(W*0.97, 0.26, 0.26, bodyMat, 0, P.bumperFY, P.bumperFZ);
+  var bumB = bx(W*0.97, 0.26, 0.26, bodyMat, 0, P.bumperBY, P.bumperBZ);
+  bx(W*0.97, 0.07, 0.27, blackGloss, 0, P.bumperFY+0.02, P.bumperFZ).castShadow=false;
+  bx(W*0.97, 0.07, 0.27, blackGloss, 0, P.bumperBY+0.02, P.bumperBZ).castShadow=false;
+  bx(W*0.80, 0.10, 0.27, blackGloss, 0, P.bumperFY-0.11, P.bumperFZ).castShadow=false;
+
+  /* --- hűtőrács és embléma --- */
   var lightMat = new THREE.MeshStandardMaterial({color:0xfff6d8, emissive:0xffedb8, emissiveIntensity:2.2});
   carParts.lightMat = lightMat;
-  var tailMat = new THREE.MeshStandardMaterial({color:0x7a0d0d, emissive:0xa31212, emissiveIntensity:0.85});
+  var tailMat = new THREE.MeshStandardMaterial({color:0x8a1010, emissive:0xb01414, emissiveIntensity:0.9});
+  if(is206){
+    var gr = bx(0.78, 0.15, 0.05, blackGloss, 0, P.grilleY, P.grilleZ);
+    bx(0.82, 0.04, 0.055, chromeMat, 0, P.grilleY+0.095, P.grilleZ).castShadow=false;
+    bx(0.82, 0.035, 0.055, chromeMat, 0, P.grilleY-0.09, P.grilleZ).castShadow=false;
+    var lion = new THREE.Mesh(new THREE.CircleGeometry(0.105, 24),
+      new THREE.MeshStandardMaterial({map:lionTexture(), transparent:true, roughness:0.25, metalness:0.8}));
+    lion.position.set(0, 0.80, 1.945); lion.rotation.x = -0.18; carGroup.add(lion);
+    var lionBack = new THREE.Mesh(new THREE.CircleGeometry(0.115, 24), chromeMat);
+    lionBack.position.set(0, 0.80, 1.938); lionBack.rotation.x = -0.18; carGroup.add(lionBack);
+  } else if(isSport){
+    bx(1.30, 0.17, 0.05, blackGloss, 0, P.grilleY, P.grilleZ);
+    for(var gi=0; gi<5; gi++) bx(0.07, 0.15, 0.056, satinMat, -0.48+gi*0.24, P.grilleY, P.grilleZ).castShadow=false;
+    bx(1.34, 0.035, 0.055, blackGloss, 0, P.grilleY+0.10, P.grilleZ).castShadow=false;
+  } else {
+    bx(0.84, 0.46, 0.05, chromeMat, 0, P.grilleY, P.grilleZ);
+    bx(0.76, 0.38, 0.056, blackGloss, 0, P.grilleY, P.grilleZ).castShadow=false;
+    for(var gj=0; gj<7; gj++) bx(0.055, 0.38, 0.06, chromeMat, -0.30+gj*0.10, P.grilleY, P.grilleZ).castShadow=false;
+    var orn = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), chromeMat);
+    orn.position.set(0, 1.02, 2.30); carGroup.add(orn);
+    bx(0.02, 0.07, 0.02, chromeMat, 0, 0.97, 2.30).castShadow=false;
+  }
+
+  /* --- fényszórók --- */
   [-1,1].forEach(function(s){
     if(is206){
-      // a 206 jellegzetes, hátrafelé nyúló könnycsepp fényszórói
-      var hl = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), lightMat);
-      hl.scale.set(0.17, 0.095, 0.31);
-      hl.position.set(s*W*0.31, 0.79, 1.76); hl.rotation.y = -s*0.16; hl.rotation.x = -0.08;
-      carGroup.add(hl);
-      // A 206 jellegzetes hátsó lámpái: kicsi, keskeny, függőleges
-      // csíkok a hátsó sarkokon, normál vörös színben — nem nagy
-      // narancssárga foltok. Két vékony szegmens egymás fölött.
-      var tl = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.44, 0.05), tailMat);
-      tl.position.set(s*W*0.40, 1.02, -1.955); tl.rotation.y = s*0.10;
-      carGroup.add(tl);
-      var tlSeg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.055),
-        new THREE.MeshStandardMaterial({color:0xd8d3c8, emissive:0x8a8578, emissiveIntensity:0.35}));
-      tlSeg.position.set(s*W*0.40, 0.90, -1.958); tlSeg.rotation.y = s*0.10;
-      carGroup.add(tlSeg);
+      // könnycsepp fényszóró króm házzal, belső lencsével és indexxel
+      var house = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), chromeMat);
+      house.scale.set(0.185, 0.105, 0.33);
+      house.position.set(s*P.hlX, P.hlY, P.hlZ-0.03); house.rotation.y = -s*0.16; house.rotation.x = -0.08;
+      carGroup.add(house);
+      var lens = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), lightMat);
+      lens.scale.set(0.165, 0.09, 0.30);
+      lens.position.set(s*P.hlX, P.hlY, P.hlZ); lens.rotation.y = -s*0.16; lens.rotation.x = -0.08;
+      carGroup.add(lens);
+      var ind = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8),
+        new THREE.MeshStandardMaterial({color:0xd97c16, emissive:0x8a4d08, emissiveIntensity:0.5}));
+      ind.scale.set(0.05, 0.06, 0.12);
+      ind.position.set(s*(P.hlX+0.17), P.hlY-0.01, P.hlZ-0.10); carGroup.add(ind);
+      // ködlámpa a lökhárítóban
+      var fog = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 12), lightMat);
+      fog.rotation.x = Math.PI/2; fog.position.set(s*W*0.33, 0.30, 2.02); carGroup.add(fog);
+    } else if(isSport){
+      // keskeny LED-csík fényszóró, sötét házzal
+      var sh = bx(0.56, 0.10, 0.06, blackGloss, s*P.hlX, P.hlY+0.02, P.hlZ-0.02, 0, -s*0.22, s*0.06);
+      var led = bx(0.52, 0.045, 0.065, lightMat, s*P.hlX, P.hlY+0.02, P.hlZ, 0, -s*0.22, s*0.06);
+      led.castShadow=false;
+      var fogS = bx(0.30, 0.05, 0.05, lightMat, s*W*0.36, 0.26, 2.13, 0, -s*0.15); fogS.castShadow=false;
     } else {
-      var hl2 = new THREE.Mesh(new THREE.BoxGeometry(0.42,0.17,0.08), lightMat);
-      hl2.position.set(s*W*0.3, 0.32+H*0.62, L/2+0.42); carGroup.add(hl2);
-      var tl2 = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.14,0.06), tailMat);
-      tl2.position.set(s*W*0.3, 0.32+H*0.66, -L/2-0.2); carGroup.add(tl2);
+      // elegáns fényszóró króm kerettel és kerek belső lencsével
+      bx(0.56, 0.20, 0.05, chromeMat, s*P.hlX, P.hlY, P.grilleZ).castShadow=false;
+      bx(0.50, 0.15, 0.056, lightMat, s*P.hlX, P.hlY, P.grilleZ).castShadow=false;
+      var ring = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.06, 16), lightMat);
+      ring.rotation.x = Math.PI/2; ring.position.set(s*(P.hlX-0.10), P.hlY, P.grilleZ+0.005); carGroup.add(ring);
+      var indL = bx(0.10, 0.15, 0.057,
+        new THREE.MeshStandardMaterial({color:0xd97c16, emissive:0x8a4d08, emissiveIntensity:0.5}),
+        s*(P.hlX+0.20), P.hlY, P.grilleZ); indL.castShadow=false;
     }
     var hGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(), color:0xfff2cf,
       transparent:true, opacity:0.45, depthWrite:false, blending:THREE.AdditiveBlending}));
     hGlow.scale.set(1.1,1.1,1);
-    hGlow.position.set(s*W*0.3, is206? 0.79 : 0.32+H*0.62, is206? 1.86 : L/2+0.5); carGroup.add(hGlow);
+    hGlow.position.set(s*P.hlX, P.hlY, P.hlZ+0.10); carGroup.add(hGlow);
     var spot = new THREE.SpotLight(0xfff2cf, 60, 60, 0.5, 0.5, 1.2);
-    spot.position.set(s*W*0.3, 0.85, L/2+0.4);
+    spot.position.set(s*P.hlX, P.hlY+0.05, L/2+0.4);
     var tgt = new THREE.Object3D(); tgt.position.set(s*W*0.45, 0, L/2+30);
     carGroup.add(tgt); spot.target = tgt; carGroup.add(spot);
     (carParts.spots = carParts.spots||[]).push(spot);
   });
-  // rendszám elől/hátul — hátul középen, jól látható magasságban
+
+  /* --- hátsó lámpák --- */
+  if(is206){
+    [-1,1].forEach(function(s){
+      // a 206 jellegzetes magas, keskeny hátsó lámpái két szegmenssel
+      var tl = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.42, 0.05), tailMat);
+      tl.position.set(s*P.tailX, P.tailY, P.tailZ); tl.rotation.y = s*0.10;
+      carGroup.add(tl);
+      var tlSeg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.055),
+        new THREE.MeshStandardMaterial({color:0xd8d3c8, emissive:0x8a8578, emissiveIntensity:0.35}));
+      tlSeg.position.set(s*P.tailX, P.tailY-0.16, P.tailZ-0.002); tlSeg.rotation.y = s*0.10;
+      carGroup.add(tlSeg);
+      bx(0.17, 0.46, 0.03, blackGloss, s*P.tailX, P.tailY, P.tailZ+0.012).rotation.y = s*0.10;
+    });
+    bx(0.95, 0.05, 0.03, blackGloss, 0, 1.06, -1.945).castShadow=false; // csomagtérajtó díszléc
+  } else if(isSport){
+    var bar = bx(1.40, 0.07, 0.05, tailMat, 0, P.tailY, P.tailZ); bar.castShadow=false;
+    bx(1.44, 0.11, 0.03, blackGloss, 0, P.tailY, P.tailZ+0.015).castShadow=false;
+    [-1,1].forEach(function(s){
+      bx(0.30, 0.05, 0.05, tailMat, s*0.78, P.tailY-0.12, P.tailZ).castShadow=false;
+    });
+  } else {
+    [-1,1].forEach(function(s){
+      bx(0.58, 0.17, 0.05, chromeMat, s*P.tailX, P.tailY, P.tailZ).castShadow=false;
+      bx(0.52, 0.12, 0.056, tailMat, s*P.tailX, P.tailY, P.tailZ).castShadow=false;
+    });
+    bx(1.55, 0.045, 0.04, chromeMat, 0, P.tailY+0.13, P.tailZ).castShadow=false;
+  }
+  // típusjelvény hátul
+  var badge = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.116),
+    new THREE.MeshStandardMaterial({map:badgeTexture(P.badge), transparent:true, roughness:0.3, metalness:0.7}));
+  badge.position.set(-W*0.28, is206?0.80:(isSport?0.66:0.68), P.tailZ-0.045);
+  badge.rotation.y = Math.PI; carGroup.add(badge);
+
+  /* --- kipufogó(k) --- */
+  function exhaustTipAt(x, y, z, r){
+    var pipe = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.30, 14),
+      new THREE.MeshStandardMaterial({color:0xc9ced4, roughness:0.28, metalness:0.8}));
+    pipe.rotation.set(Math.PI/2, 0, 0); pipe.position.set(x, y, z+0.10); carGroup.add(pipe);
+    var tip = new THREE.Mesh(new THREE.CylinderGeometry(r*1.12, r*1.12, 0.05, 14),
+      new THREE.MeshStandardMaterial({color:0x2c3034, roughness:0.4, metalness:0.7}));
+    tip.rotation.set(Math.PI/2, 0, 0); tip.position.set(x, y, z-0.06); carGroup.add(tip);
+  }
+  if(isSport){ exhaustTipAt(-P.exhaustX, 0.30, -L/2-0.10, 0.05); exhaustTipAt(P.exhaustX, 0.30, -L/2-0.10, 0.05); }
+  else if(isLimo){ exhaustTipAt(-P.exhaustX, 0.24, -L/2-0.02, 0.048); exhaustTipAt(P.exhaustX, 0.24, -L/2-0.02, 0.048); }
+  else { exhaustTipAt(P.exhaustX, 0.20, -L/2+0.02, 0.048); }
+
+  /* --- rendszám elől / hátul --- */
   var pt = plateTexture(cfg.plate);
   var plateMat = new THREE.MeshStandardMaterial({map:pt, roughness:0.5});
   var plF = new THREE.Mesh(new THREE.BoxGeometry(0.92,0.2,0.03), plateMat);
-  plF.position.set(0, is206? 0.4 : 0.34, is206? 2.03 : L/2+0.44); carGroup.add(plF);
+  plF.position.set(0, P.plateFY, P.plateFZ); carGroup.add(plF);
   var plB = plF.clone();
-  plB.position.set(0, is206? 0.56 : 0.34, is206? -2.05 : -L/2-0.21); plB.rotation.y = Math.PI; carGroup.add(plB);
-  // kerekek — a 206-on fekete acélfelnik (a tuningban választott felni színe)
+  plB.position.set(0, P.plateBY, P.plateBZ); plB.rotation.y = Math.PI; carGroup.add(plB);
+
+  /* --- kerekek: gumiabroncs, felnipánt, küllők, fék tárcsa, kupak --- */
   var rim = RIMS[t.rim];
-  var tireR = (is206? 0.365 : 0.34) * rim.s;
-  var tireGeo = new THREE.CylinderGeometry(tireR, tireR, 0.24, 18);
-  var hubGeo = new THREE.CylinderGeometry(0.19*rim.s, 0.19*rim.s, 0.26, 10);
+  var tireR = P.tireR * rim.s, tireW = P.tireW * (isSport? 1.0 : 0.95+rim.s*0.05);
   carParts.rimMats = [];
-  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(wp,ix){
+  function makeWheel(side){
     var wg = new THREE.Group();
-    var tire = new THREE.Mesh(tireGeo, mat(0x15171a,0.95)); tire.rotation.z = Math.PI/2; tire.castShadow=true; wg.add(tire);
-    var hubMat = new THREE.MeshStandardMaterial({color:rim.c, roughness:0.3, metalness:0.8});
-    var hub = new THREE.Mesh(hubGeo, hubMat); hub.rotation.z = Math.PI/2; wg.add(hub);
-    if(is206){
-      // acélfelni-közép: apró világos kupak a sötét felnin
-      var cap = new THREE.Mesh(new THREE.CylinderGeometry(0.055*rim.s, 0.055*rim.s, 0.27, 8),
-        new THREE.MeshStandardMaterial({color:0x9aa2ab, roughness:0.35, metalness:0.85}));
-      cap.rotation.z = Math.PI/2; wg.add(cap);
-    }
+    var tireMat = new THREE.MeshStandardMaterial({color:0x131518, roughness:0.95, metalness:0});
+    var tire = new THREE.Mesh(new THREE.CylinderGeometry(tireR, tireR, tireW, 28), tireMat);
+    tire.rotation.z = Math.PI/2; tire.castShadow = true; wg.add(tire);
+    // oldalfal-gyűrű, hogy az abroncs domborúnak hasson
+    [-1,1].forEach(function(f){
+      var wall = new THREE.Mesh(new THREE.TorusGeometry(tireR*0.80, tireR*0.17, 10, 28), tireMat);
+      wall.geometry.rotateY(Math.PI/2);
+      wall.position.x = f*tireW*0.28;
+      wg.add(wall);
+    });
+    var disc = new THREE.Mesh(new THREE.CylinderGeometry(tireR*0.44, tireR*0.44, tireW*0.5, 20),
+      new THREE.MeshStandardMaterial({color:0x8f979e, roughness:0.35, metalness:0.85}));
+    disc.rotation.z = Math.PI/2; wg.add(disc);
+    var hubMat = new THREE.MeshStandardMaterial({color:rim.c, roughness:0.28, metalness:0.85});
     carParts.rimMats.push(hubMat);
-    wg.position.set(wp[0]*(W/2-0.02), tireR, wp[1]*(L/2-0.72));
+    var lip = new THREE.Mesh(new THREE.CylinderGeometry(tireR*0.64, tireR*0.64, tireW+0.015, 24, 1, true), hubMat);
+    lip.rotation.z = Math.PI/2; wg.add(lip);
+    var spokes = isLimo? 10 : 5;
+    for(var si=0; si<spokes; si++){
+      var sg = new THREE.Group(); sg.rotation.x = si/spokes*Math.PI*2;
+      var spoke = new THREE.Mesh(new THREE.BoxGeometry(tireW+0.02, tireR*0.52, isLimo? tireR*0.10 : tireR*0.17), hubMat);
+      spoke.position.y = tireR*0.33; sg.add(spoke);
+      if(isSport){ var sp2 = spoke.clone(); sp2.rotation.x = 0.30; sg.add(sp2); }
+      wg.add(sg);
+    }
+    var hub = new THREE.Mesh(new THREE.CylinderGeometry(tireR*0.20, tireR*0.20, tireW+0.03, 14), hubMat);
+    hub.rotation.z = Math.PI/2; wg.add(hub);
+    var cap = new THREE.Mesh(new THREE.CylinderGeometry(tireR*0.09, tireR*0.09, tireW+0.045, 10),
+      new THREE.MeshStandardMaterial({color:is206? 0x9aa2ab : rim.c, roughness:0.3, metalness:0.9}));
+    cap.rotation.z = Math.PI/2; wg.add(cap);
+    return wg;
+  }
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(wp){
+    var wg = makeWheel(wp[0]);
+    wg.position.set(wp[0]*(W/2 - tireW/2 + 0.03), tireR, wp[1]*P.wz);
     carGroup.add(wg); carParts.wheels.push(wg);
     if(wp[1]>0) carParts.frontWheels.push(wg);
   });
-  // spoiler (tuning)
+
+  /* --- spoiler (tuning): szárny véglemezekkel --- */
   var sp = new THREE.Group();
   var spMat = new THREE.MeshStandardMaterial({color:0x14161a, roughness:0.45, metalness:0.3});
-  var wing = new THREE.Mesh(new THREE.BoxGeometry(W*0.92, 0.06, 0.42), spMat); wing.position.y=0.5; sp.add(wing);
-  [-1,1].forEach(function(s){ var leg = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.5,0.07), spMat);
-    leg.position.set(s*W*0.32, 0.25, 0); sp.add(leg); });
-  sp.position.set(0, is206? 1.06 : 0.32+H, -L/2+0.25); sp.visible=false; carGroup.add(sp);
+  var wing = new THREE.Mesh(new THREE.BoxGeometry(W*0.92, 0.055, 0.42), spMat); wing.position.y=0.5; sp.add(wing);
+  [-1,1].forEach(function(s){
+    var leg = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.5,0.07), spMat);
+    leg.position.set(s*W*0.32, 0.25, 0); sp.add(leg);
+    var plate = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.5), spMat);
+    plate.position.set(s*W*0.46, 0.5, 0); sp.add(plate);
+  });
+  sp.position.set(0, is206? 1.06 : (isSport? 0.92 : 1.02), -L/2+0.25); sp.visible=false; carGroup.add(sp);
   carParts.spoiler = sp;
-  // A modell mindig az autó AKTUÁLIS helyén (carPos) legyen, ne a spawn
-  // ponton — különben autóváltás / felni-váltás után a garázs-kamera
-  // üres földet kering körbe, miközben a kocsi máshol van.
   carGroup.position.copy(carPos);
   carGroup.rotation.y = state.heading;
-  // valóságosabb arány: a modell ~30%-kal nagyobb az úthoz képest,
-  // hogy rendes autónak hasson, ne kis játékautónak
   carGroup.scale.set(1.3, 1.18, 1.3);
   scene.add(carGroup);
   applyLook();
-  saveGame(); // autóváltás / felni-váltás / tuning-visszaállítás mentése
+  saveGame();
   document.getElementById('gearRow').textContent = cfg.name.toUpperCase() + ' · ' + currentHP() + ' LE · ' + cfg.plate;
 }
 function applyLook(){
@@ -1876,6 +2160,165 @@ function buildProminentRamps(){
   makeSign(464, -258, Math.PI, 'LEHAJTÓ', '#7a4a12');
 }
 
+/* ================= 3. SZINT: HÍDVÉG–HAJNALFALU–AUTÓPÁLYA =================
+   Három világító kapu, szigorúan sorban, áthajtással teljesülnek:
+   1. Szerpentin kapu — a két falu közti szerpentin tetején: az útvonal
+      legfelső pontján, a Hajnalfalu felőli szakaszon,
+   2. Hajnalfalu kapu — a falu főterén, a központi kereszteződésnél,
+   3. Autópálya kapu — a keleti (Hajnalfalu felőli) felhajtó tetején,
+      ahol a rámpa az autópálya szintjére ér és beletorkollik.
+   Csak az éppen soron következő kapu számít: a sorrendet a gateIdx
+   kényszeríti ki, a kész kapuk zöldre váltanak. */
+var LEVEL3_GATE_NAMES = ['Szerpentin kapu', 'Hajnalfalu kapu', 'Autópálya kapu'];
+var levelGates = []; // {grp,x,z,name,glowMat,beamMat,bandMat}
+var gateLight = null;
+function makeGate(x, z, heading, label, name){
+  var grp = new THREE.Group();
+  var postMat = mat(0x2b2f36, 0.45, 0.6);
+  var bandMat = new THREE.MeshBasicMaterial({color:0xffb02e});
+  [-6.4, 6.4].forEach(function(off){
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.4, 0.5), postMat);
+    post.position.set(off, 2.7, 0); post.castShadow = true; grp.add(post);
+    var band = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.5, 0.58), bandMat);
+    band.position.set(off, 4.55, 0); grp.add(band);
+  });
+  var beam = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.6, 0.5), postMat);
+  beam.position.y = 5.35; beam.castShadow = true; grp.add(beam);
+  // felirat a gerendán — mindkét oldalról olvasható
+  var cv = document.createElement('canvas'); cv.width = 1024; cv.height = 96;
+  var c2 = cv.getContext('2d');
+  c2.fillStyle = '#10151c'; c2.fillRect(0, 0, 1024, 96);
+  c2.fillStyle = '#ffb02e'; c2.font = 'bold 52px Arial'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+  c2.fillText(label, 512, 52);
+  var tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  [0.28, -0.28].forEach(function(zo, i){
+    var plate = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 0.9), new THREE.MeshBasicMaterial({map:tex}));
+    plate.position.set(0, 5.35, zo); if(i === 1) plate.rotation.y = Math.PI;
+    grp.add(plate);
+  });
+  // világító fényfüggöny a kapu nyílásában
+  var glowMat = new THREE.MeshBasicMaterial({color:0xffb02e, transparent:true, opacity:0.35,
+    side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending, fog:false});
+  var glow = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 4.9), glowMat);
+  glow.position.y = 2.55; grp.add(glow);
+  // függőleges fénysugár — messziről is mutatja, hol a következő kapu
+  var beamMat = new THREE.MeshBasicMaterial({color:0xffb02e, transparent:true, opacity:0,
+    depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide});
+  var beamLight = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 80, 10, 1, true), beamMat);
+  beamLight.position.y = 40; grp.add(beamLight);
+  grp.position.set(x, 0, z); grp.rotation.y = heading;
+  grp.visible = false;
+  scene.add(grp);
+  return {grp:grp, x:x, z:z, name:name, glowMat:glowMat, beamMat:beamMat, bandMat:bandMat};
+}
+function buildLevelGates(){
+  levelGates = [];
+  var serp = serpPtsGlobal;
+  // 1. kapu: a szerpentin TETEJE — az útvonal legfelső pontja a
+  // Hajnalfalu felőli szakaszon. A világ sík (minden út y=0), a
+  // „legmagasabb" itt a térképi északot jelenti: a pontsor
+  // z-koordinátájának minimuma. (Korábban az útvonal közepe táján
+  // állt — az nem a tető volt.) A kapu az útvonal ottani irányához
+  // igazodik, mint eddig.
+  var ti = 0;
+  for(var si = 1; si < serp.length; si++){ if(serp[si].z < serp[ti].z) ti = si; }
+  var a = serp[Math.max(0, ti-2)], b = serp[Math.min(serp.length-1, ti+2)], m = serp[ti];
+  levelGates.push(makeGate(m.x, m.z, Math.atan2(b.x-a.x, b.z-a.z), '1 · SZERPENTIN KAPU', LEVEL3_GATE_NAMES[0]));
+  // 2. kapu: Hajnalfalu főtere — a szerpentin keleti vége, a falu központja
+  var e = serp[serp.length-1], ep = serp[serp.length-4];
+  levelGates.push(makeGate(e.x, e.z, Math.atan2(e.x-ep.x, e.z-ep.z), '2 · HAJNALFALU KAPU', LEVEL3_GATE_NAMES[1]));
+  // 3. kapu: a keleti felhajtó teteje — ahol a rámpa eléri az autópálya
+  // szintjét (ugyanaz az ív, mint a buildProminentRamps keleti felhajtója)
+  var onE = curvePts([[480,-288],[478,-328],[460,-362],[414,-386],[322,-392],[232,-392],[160,-392]], 70);
+  var gi = 0;
+  for(var i=0; i<onE.length; i++){ if(onE[i].z <= -389.5){ gi = i; break; } }
+  var g = onE[gi], gp = onE[Math.max(0, gi-3)], gn = onE[Math.min(onE.length-1, gi+3)];
+  levelGates.push(makeGate(g.x, g.z, Math.atan2(gn.x-gp.x, gn.z-gp.z), '3 · AUTÓPÁLYA KAPU', LEVEL3_GATE_NAMES[2]));
+  gateLight = new THREE.PointLight(0xffb02e, 50, 60, 1.8);
+  gateLight.visible = false; scene.add(gateLight);
+}
+function refreshGates(){
+  var active = state.level === 3;
+  levelGates.forEach(function(g, i){
+    g.grp.visible = active;
+    if(!active) return;
+    var col = i < state.gateIdx? 0x52d273 : (i === state.gateIdx? 0xffb02e : 0x39c2ff);
+    g.glowMat.color.setHex(col); g.beamMat.color.setHex(col); g.bandMat.color.setHex(col);
+    g.beamMat.opacity = i === state.gateIdx? 0.30 : 0;
+    g.glowMat.opacity = i === state.gateIdx? 0.4 : (i < state.gateIdx? 0.15 : 0.13);
+  });
+  if(gateLight){
+    if(active && state.gateIdx < levelGates.length){
+      var g2 = levelGates[state.gateIdx];
+      gateLight.position.set(g2.x, 4.5, g2.z); gateLight.visible = true;
+    } else gateLight.visible = false;
+  }
+  var lb = document.getElementById('lvlBox');
+  if(active){
+    lb.style.display = 'block';
+    document.getElementById('lvlInfo').textContent = '3. szint · Kapu ' + Math.min(state.gateIdx+1, 3) + '/3';
+    document.getElementById('lvlNext').textContent = state.gateIdx < 3? ('Következő: ' + LEVEL3_GATE_NAMES[state.gateIdx]) : 'Minden kapu kész!';
+  } else lb.style.display = 'none';
+}
+function startLevel3(){
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('levelDone').style.display = 'none';
+  state.doneOpen = false;
+  toggleGarage(false); toggleMap(false);
+  state.level = 3; state.gateIdx = 0;
+  carPos.set(spawn.x, 0, spawn.z);
+  state.heading = spawn.heading; state.speed = 0;
+  carVel.set(0, 0, 0); phys.yaw = 0; phys.thr = 0; phys.brk = 0;
+  camPos.set(spawn.x - Math.sin(spawn.heading)*12, 4, spawn.z - Math.cos(spawn.heading)*12);
+  state.playing = true; startAudio();
+  refreshGates();
+  showMsg('🏁 3. szint: Hídvég → szerpentin → Hajnalfalu → autópálya. Kövesd a világító kapukat sorban!', 4200);
+}
+function quitLevel(){
+  state.level = 0;
+  refreshGates();
+  showMsg('Kiléptél a 3. szintből — szabad autózás.', 2200);
+}
+function completeLevel3(){
+  state.levelsDone[3] = true; saveGame();
+  refreshGates();
+  renderLevelCards();
+  state.doneOpen = true;
+  document.getElementById('levelDone').style.display = 'flex';
+}
+function updateLevel(nowMs){
+  if(state.level !== 3 || !levelGates.length) return;
+  var g = levelGates[state.gateIdx];
+  if(g) g.glowMat.opacity = 0.34 + 0.18*Math.sin(nowMs*0.006); // az aktív kapu pulzál
+  if(!g || !state.playing || state.garageOpen || state.mapOpen || state.doneOpen) return;
+  // áthajtás-érzékelés: az autó a kapu közepének közelébe ér (a kapu
+  // 12,8 m széles, az utak 11,5–13,5 m szélesek, így a 8,5 m-es kör
+  // pontosan az áthajtást fedi le, a kapu melletti elhaladást nem)
+  if(Math.hypot(carPos.x-g.x, carPos.z-g.z) < 8.5){
+    state.gateIdx++;
+    if(state.gateIdx >= levelGates.length) completeLevel3();
+    else {
+      showMsg('✅ ' + g.name + ' kész! (' + state.gateIdx + '/3) Következő: ' + levelGates[state.gateIdx].name, 3200);
+      refreshGates();
+    }
+  }
+}
+function renderLevelCards(){
+  var wrap = document.getElementById('levelList'); if(!wrap) return;
+  wrap.innerHTML = '';
+  var done = !!state.levelsDone[3];
+  var card = document.createElement('div'); card.className = 'lvlCard';
+  card.innerHTML = '<div class="nm">3. szint — Hídvég–Hajnalfalu–Autópálya</div>' +
+    '<div class="ds">Útvonal: Hídvégről a szerpentinen át Hajnalfalu főterére, majd a felhajtón fel az autópályára. Három világító kapu vár, sorban áthajtva.</div>' +
+    '<div class="ds"><b>Kapuk:</b> 1. Szerpentin kapu · 2. Hajnalfalu kapu · 3. Autópálya kapu</div>' +
+    (done? '<div class="doneTag">✔ Teljesítve</div>' : '');
+  var b = document.createElement('button');
+  b.className = 'bigBtn'; b.style.marginTop = '10px';
+  b.textContent = done? '↺ 3. szint újraindítása' : '▶ 3. szint indítása';
+  b.addEventListener('click', startLevel3);
+  card.appendChild(b); wrap.appendChild(card);
+}
+
 /* ================= SZALAGKORLÁT =================
    Fém szalagkorlát: oszlopok + két vízszintes szalag, szakaszonként egy-egy
    dobozzal (olcsó geometria). A kanyarok KÜLSŐ ívére kerül:
@@ -2204,6 +2647,15 @@ function drawMap(cv, big){
   ctx.moveTo(0,-(big?11:9)); ctx.lineTo(big?7:6, big?9:7); ctx.lineTo(-(big?7:6), big?9:7); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
   ctx.fillStyle='#ffd34d'; ctx.beginPath(); ctx.arc(px,py,big?4:3.5,0,7); ctx.fill();
+  // 3. szint: a még hátralévő kapuk jelölése a térképen
+  if(state.level===3){
+    levelGates.forEach(function(g, i){
+      if(i < state.gateIdx) return;
+      ctx.fillStyle = i===state.gateIdx? '#ffb02e' : 'rgba(57,194,255,.8)';
+      ctx.strokeStyle='#111111'; ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.arc(X(g.x), Y(g.z), big?6:5, 0, 7); ctx.fill(); ctx.stroke();
+    });
+  }
 }
 
 /* ================= GARÁZS UI ================= */
@@ -2300,7 +2752,7 @@ function animate(){
     var nowMs = performance.now();
     var dt = Math.min((nowMs - clock.last)/1000, 0.05); clock.last = nowMs;
     var off = false;
-    if(state.playing && !state.garageOpen && !state.mapOpen) off = stepPhysics(dt);
+    if(state.playing && !state.garageOpen && !state.mapOpen && !state.doneOpen) off = stepPhysics(dt);
     if(carGroup){
       if(state.garageOpen){
         garageAngle += dt*0.5;
@@ -2331,6 +2783,7 @@ function animate(){
     // HUD
     document.getElementById('speedVal').textContent = Math.round(Math.abs(state.speed)*3.6);
     if(frame % 12 === 0){ updateZone(); drawMap(document.getElementById('minimap'), false); }
+    updateLevel(nowMs);
     if(state.mapOpen && frame % 30 === 0) drawMap(document.getElementById('bigmap'), true);
     updateAudio();
     frame++;
@@ -2348,6 +2801,7 @@ function init(){
   buildExtraNetwork();
   buildExpansion(); // 3×3 km-es bővítés + versenypálya-részletek
   buildProminentRamps();
+  buildLevelGates(); // 3. szint világító kapui (a kész úthálózat pontjaiból)
   buildRiverBridges(); // hidak minden folyóátkelésnél (autópálya, földút, tóparti út)
   buildJunctionRounds(); // minden derékszögű csomópont ívesítése (korong + szegélyív + korlátszár)
   buildSerpentineGuardrails(); // szalagkorlát a szerpentin kanyarjainak külső ívén
@@ -2361,6 +2815,7 @@ function init(){
   camPos.set(spawn.x - 12, 4, spawn.z);
   buildCar();
   renderCarCards(); renderPerf(); renderLook();
+  renderLevelCards();
   // „Mégis játszom állóban” — álló telefonon is elindulhat a játék
   document.getElementById('btnPlayPortrait').addEventListener('click', function(){
     document.body.classList.add('portrait-ok');
@@ -2384,6 +2839,12 @@ function init(){
   document.getElementById('btnMap').addEventListener('click', function(){ toggleMap(); });
   document.getElementById('btnCloseMap').addEventListener('click', function(){ toggleMap(false); });
   document.getElementById('btnReset').addEventListener('click', resetToRoad);
+  document.getElementById('btnQuitLevel').addEventListener('click', quitLevel);
+  document.getElementById('btnFreeRoam').addEventListener('click', function(){
+    document.getElementById('levelDone').style.display = 'none';
+    state.doneOpen = false; state.level = 0; refreshGates();
+  });
+  document.getElementById('btnRestartLevel').addEventListener('click', startLevel3);
   document.getElementById('btnResetTune').addEventListener('click', function(){
     state.tunes[state.carId] = defaultTune(state.carId);
     buildCar(); renderPerf(); renderLook(); showMsg('Tuning visszaállítva gyárira');
